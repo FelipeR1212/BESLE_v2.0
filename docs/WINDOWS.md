@@ -47,11 +47,39 @@ project, because its input configuration uses relative paths. Parameters are now
 read from the external `BESLE.nml` file; see the
 [runtime configuration guide](RUNTIME_CONFIGURATION.md).
 
+## Runtime parameters in the 2.1.1 development build
+
+The [template](../BESLE_ROOT/BESLE.nml) contains 29 settings. Existing
+18-setting files work without editing. The new names require a rebuilt solver.
+To switch to a constant static load, change the corresponding entries together.
+
+```fortran
+    transient = 0
+    quasi_static = 1
+    static_steps = 1
+    load_profile = 'Heaviside'
+```
+
+- With `quasi_static = 1`, an omitted `transient` defaults to zero. Explicitly
+  enabling both modes is an error. Use `ramp` for linear increments.
+- Faces 1 through 6 correspond to Y min, X max, Y max, X min, Z min and Z max.
+  Enter a value and type per axis in XYZ order. Use 0 for displacement (m)
+  or 1 for traction (Pa). Set the second entry to -1 to disable a face.
+  Faces 2 and 4 retain their legacy loads and constraints when omitted.
+- Positive `bc_groups` selects `BCs_1.dat` through `BCs_N.dat` in
+  `fileplace_BCs`. These files override every face and supply the load history.
+- Positive `n_materials` selects the subdirectory `material_coefficients_database`
+  under `fileplace_material`. Each region in `List_Mat.dat` references one
+  `Mat_<id>.dat`. A single coefficient file is used when `n_materials = 0`.
+- Set `int_type` to 1, 4, 8 or 16 for non-singular integration. The default is 4.
+
+See the [test cases](../tests/solver/README.md) for input paths and scope.
+
 ## Validation-only step limit
 
 `BESLE_MAX_STEPS=1` shortens the published 200-step reference problem for CI.
-When the variable is absent, BESLE uses `time_steps` from `BESLE.nml`. If that
-file is also absent, it falls back to the historical compiled value.
+When the variable is absent, the active mode uses `time_steps` or `static_steps`.
+The Windows launcher requires the configuration file.
 
 ## Installer behavior
 

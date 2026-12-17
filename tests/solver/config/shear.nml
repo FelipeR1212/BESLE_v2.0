@@ -1,4 +1,5 @@
 ! Static shear on the unit cube. Exercise all six faces with 16 subdivisions.
+! A Z-min roller removes rigid Z translation without restricting in-plane shear.
 &BESLE_CONFIG
     mpi_processes = 2
     mesh_file = 'cube'
@@ -19,6 +20,6 @@
     box_face_3 = 1.d-3,0.d0, 0.d0,0.d0, 0.d0,1.d0
     box_face_2 = 0.d0,1.d0, 0.d0,0.d0, 0.d0,1.d0
     box_face_4 = 0.d0,1.d0, 0.d0,0.d0, 0.d0,1.d0
-    box_face_5 = 0.d0,1.d0, 0.d0,1.d0, 0.d0,1.d0
+    box_face_5 = 0.d0,1.d0, 0.d0,1.d0, 0.d0,0.d0
     box_face_6 = 0.d0,1.d0, 0.d0,1.d0, 0.d0,1.d0
 /

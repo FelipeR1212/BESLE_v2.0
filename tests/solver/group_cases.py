@@ -21,14 +21,14 @@ def build(folder, regions):
     for subdir in ("Mesh", "Material/Test", "Groups", "Results", "OOC"):
         (folder / subdir).mkdir(parents=True)
     vertices, triangles, normals = cube(data / "Model.dat")
-    # Reflect the cube across its loaded face. Keep the interface triangulation
-    # and reverse the winding on the copy to maintain outward normals.
+    # BESLE matches interfaces vertex by vertex in the same order. Reflect
+    # the coordinates and outward normals together, preserving that order.
     width = max(v[0] for v in vertices)
     per_region = len(triangles)
     if regions == 2:
         offset = len(vertices)
         vertices += [(2 * width - x, y, z) for x, y, z in vertices]
-        triangles += [(i + offset, k + offset, j + offset) for i, j, k in triangles]
+        triangles += [(i + offset, j + offset, k + offset) for i, j, k in triangles]
         normals += [(-x, y, z) for x, y, z in normals]
     with (folder / "Mesh/Model.dat").open("w") as f:
         print(regions, file=f)

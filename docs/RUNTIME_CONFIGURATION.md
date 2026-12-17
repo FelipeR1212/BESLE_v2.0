@@ -2,8 +2,13 @@
 
 BESLE puede leer los parámetros que antes estaban escritos dentro de
 `src/Set_parameters.f90` desde el archivo externo `BESLE.nml`. El ejecutable se
-compila una sola vez: después se puede editar el archivo, guardarlo y ejecutar
+compila una sola vez. Después se puede editar el archivo, guardarlo y ejecutar
 de nuevo la simulación sin recompilar Fortran.
+
+Esta rama incorpora 29 parámetros en el programa en desarrollo para Windows
+2.1.1. Los proyectos anteriores pueden seguir usando sus 18 parámetros.
+El ejecutable publicado de la versión 2.1.0 no reconoce los nuevos nombres.
+Para usarlos se necesita una compilación de esta rama.
 
 ## Uso en Windows
 
@@ -158,28 +163,98 @@ configuración, muestra un aviso y conserva la cantidad indicada al comando MPI.
 | `material_coefficients_file` | Archivo de coeficientes, sin `.dat` | `'Material_9'` |
 | `fileplace_material` | Carpeta del material | `'Material/Data/Isotropic/'` |
 | `scale_prop_mat` | Factor de escala de propiedades | `1.0d6` |
+| `n_materials` | Un valor positivo activa la asignación por región | `0` |
+| `material_coefficients_database` | Subcarpeta con la lista y los coeficientes | `''` |
+| `int_type` | Subdivisiones para la integración no singular | `4` |
 | `transient` | Activa (`1`) o desactiva (`0`) el análisis transitorio | `1` |
-| `time_steps` | Número total de pasos | `200` |
+| `quasi_static` | Activa el análisis estático con incrementos de carga | `0` |
+| `static_steps` | Incrementos estáticos, con un mínimo efectivo de uno en estático | `0` |
+| `time_steps` | Pasos del transitorio | `200` |
 | `dt` | Tamaño del paso temporal | `9.9999999747524271d-7` |
 | `density` | Densidad del material | `7850.0d0` |
 | `load_profile` | Perfil de carga | `'harmonic'` |
 | `omega` | Frecuencia angular del perfil armónico | `78493.78125d0` |
 | `phase` | Fase del perfil armónico | `0.0d0` |
-| `box_face_2` | Condiciones de frontera de la cara 2 | Véase `BESLE.nml` |
-| `box_face_4` | Condiciones de frontera de la cara 4 | Véase `BESLE.nml` |
+| `bc_groups` | Número de grupos de elementos | `0` |
+| `fileplace_BCs` | Carpeta con los archivos de los grupos | `''` |
+| `box_face_1` | Y mínima | `6*-1.0d0` |
+| `box_face_2` | X máxima | Tracción de 100 MPa en X con el perfil elegido |
+| `box_face_3` | Y máxima | `6*-1.0d0` |
+| `box_face_4` | X mínima | Desplazamiento cero en X, Y y Z |
+| `box_face_5` | Z mínima | `6*-1.0d0` |
+| `box_face_6` | Z máxima | `6*-1.0d0` |
 | `results_file` | Prefijo de los archivos VTK | `'Results'` |
 | `fileplace_results` | Carpeta de salida | `'Results/'` |
 
-Los vectores `box_face_2` y `box_face_4` contienen seis entradas alternadas:
-`valor_x, tipo_x, valor_y, tipo_y, valor_z, tipo_z`. Un tipo igual a `1`
-representa tracción y `0` representa desplazamiento impuesto. Estos campos
-deben modificarse con conocimiento del modelo y de sus unidades.
+### Elegir el tipo de análisis
 
-Los perfiles aceptados actualmente son exactamente `ramp`, `Heaviside` y
-`harmonic`. Los factores de escala y la densidad deben ser positivos; para un
-análisis transitorio, `time_steps` y `dt` también deben ser positivos. Si el
-archivo tiene un error de sintaxis o no supera estas validaciones, BESLE detiene
-todos los procesos MPI antes de iniciar el cálculo y muestra un mensaje.
+Para aplicar una carga constante en un solo paso, edite las líneas de la
+[plantilla](../BESLE_ROOT/BESLE.nml) dentro de `&BESLE_CONFIG`. Conserve el
+resto del archivo y evite repetir asignaciones.
+
+```fortran
+    transient = 0
+    quasi_static = 1
+    static_steps = 1
+    load_profile = 'Heaviside'
+```
+
+Con `quasi_static = 1`, omitir `transient` equivale a desactivarlo. Activar
+ambas opciones explícitamente produce un error. Si ambas valen cero, el
+programa selecciona el análisis estático y avisa. Si en estático faltan los
+incrementos o su número es menor de uno, usa uno y lo indica en el registro.
+En transitorio se requieren `time_steps`, `dt` y `density` positivos.
+
+En condiciones por cara, `Heaviside` aplica la carga completa y `ramp`
+la incrementa linealmente hasta el último paso. El perfil predeterminado
+`harmonic` usa `dt`, `omega` y `phase` para modular la carga incluso si se
+selecciona un análisis estático. Para una carga estática constante elija
+`Heaviside` explícitamente.
+
+### Prescribir valores en las seis caras
+
+Cada vector contiene `valor_x, tipo_x, valor_y, tipo_y, valor_z, tipo_z`.
+El tipo `0` prescribe desplazamiento en metros y el tipo `1` prescribe
+tracción en pascales. Si la segunda entrada es `-1`, se desactiva toda la
+cara. La expresión Fortran `6*-1.0d0` repite ese valor seis veces. Las caras
+2 y 4 conservan sus condiciones originales si se omiten. Para liberarlas,
+desactívelas explícitamente.
+
+Para impedir el desplazamiento en Z en las dos caras perpendiculares a ese
+eje, manteniendo nulas las tracciones en X y en Y, use estas líneas junto
+con los apoyos y la carga del modelo.
+
+```fortran
+    box_face_5 = 0.d0,1.d0, 0.d0,1.d0, 0.d0,0.d0
+    box_face_6 = 0.d0,1.d0, 0.d0,1.d0, 0.d0,0.d0
+```
+
+Consulte los casos de [tracción uniaxial](../tests/solver/config/P1A.nml) y
+[deformación plana](../tests/solver/config/P1B.nml). Ambos necesitan
+`Model.dat` en `Mesh/Custom/` e `Iso_nu03.dat` en `Material/Data/Isotropic/`.
+Los dos archivos se incluyen en [config](../tests/solver/config).
+
+### Grupos y materiales por región
+
+Si `bc_groups` es positivo, las condiciones de los archivos de grupo tienen
+prioridad sobre todas las caras. El programa lo avisa. Indique en
+`fileplace_BCs` la carpeta de `BCs_1.dat` hasta `BCs_N.dat`. Cada archivo
+debe contener una fila de carga por incremento. En el [ejemplo P3](../tests/solver/config/P3.nml)
+se ejecuta primero `Mesh/General/run-general.cmd` con `General.nml` sin
+cambios. Así se generan la malla y los dos grupos con 50 filas cada uno.
+
+Con `n_materials = 0` se usa `material_coefficients_file`. Con un valor
+positivo, `material_coefficients_database` selecciona una subcarpeta de
+`fileplace_material`. Allí, `List_Mat.dat` proporciona un identificador por
+región en el orden de la malla. Cada identificador remite a un archivo
+`Mat_<id>.dat`. Varias regiones pueden compartir el mismo material. Por
+ejemplo, P3 indica 57 regiones y utiliza `Mat_0.dat` y `Mat_1.dat`.
+
+### Integración
+
+Los valores admitidos de `int_type` son `1`, `4`, `8` y `16`. Ajustan la
+subdivisión de la integración no singular disponible en el solver.
+La integración adaptativa casi singular para placas delgadas queda pendiente.
 
 ## Formato y reproducibilidad
 

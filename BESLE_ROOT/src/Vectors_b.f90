@@ -460,7 +460,7 @@ SUBROUTINE New_B_geral_M(step)
     !----------------------------------------------------------------
     IF (nreg.EQ.1) THEN
 
-        nelem = El_reg(nreg,2) ! Number of elements
+        nelem = El_reg(nreg,1) ! Update the same element count as the face-based load path
         dof = 3 ! degrees of fredom
         m = nnos_el*dof
       

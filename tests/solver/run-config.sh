@@ -46,8 +46,21 @@ for name in P1A P1B P2A P2B shear groups1 groups2; do
 done
 grep -q 'NOTE: Transient=0 and Quasi_static=0' "$out/P2B/BESLE.log"
 grep -q 'Test/Mat_1.dat' "$out/groups2/BESLE.log"
-python3 tests/solver/check_cases.py "$out"
 compare_results P2A P2B
+
+# Reproduce the old near-zero-density method independently. CI rebuilds rc1.
+mkdir -p "$out/P2control/"{Results,OOC}
+cp -R "$out/P2B/Mesh" "$out/P2B/Material" "$out/P2control/"
+sed 's/transient = 0/transient = 1, time_steps = 1, dt = 1.d-6, density = 1.d-12/' \
+  "$fixtures/P2B.nml" > "$out/P2control/BESLE.nml"
+(
+  cd "$out/P2control"
+  if [[ -z "${BESLE_REFERENCE_BIN:-}" ]]; then
+    echo "Local run: using the current binary for the transient control."
+  fi
+  "$mpi" -n 2 "${BESLE_REFERENCE_BIN:-$bin/BESLE$suffix}" > BESLE.log 2>&1 || { tail -80 BESLE.log; exit 1; }
+  test "$(grep -c 'STEP :' BESLE.log)" = 1
+)
 
 # Fail before assembly with a specific diagnostic and a nonzero MPI status.
 reject_config() {
@@ -85,3 +98,5 @@ cp -R BESLE_ROOT/Mesh/General/BCs/BCs_Obj "$out/P3/Mesh/General/BCs/"
   "$mpi" -n 8 "$bin/solver-probe$suffix" p3 | tee inputs.log
   grep -q 'PASS: P3 inputs' inputs.log
 )
+
+python3 tests/solver/check_cases.py "$out"

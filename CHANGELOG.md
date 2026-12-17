@@ -2,6 +2,17 @@
 
 ## Windows 2.1.1 (in development)
 
+### Runtime configuration
+
+- Accept all six box faces, static load increments, element groups, regional
+  material databases and non-singular integration subdivisions in BESLE.nml.
+  Retain the original 18 settings and defaults. Broadcast all 29 from rank 0.
+- Support the supplied static group example when transient is omitted.
+  Report explicitly conflicting modes and invalid settings before assembly.
+- Use the selected material database even for a single region. Update the
+  single-region group load vector at each increment using the actual element
+  count. Copy only the 19 defined entries for each single-region element.
+
 ### Solver corrections
 
 Ported the seven patches prepared by René Quispe Rodriguez for the Linux

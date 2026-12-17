@@ -44,7 +44,7 @@ contains
         if (Int_type /= 16) error stop 'Wrong integration subdivision'
         if (any(box_face_1 /= [0,0,0,0,0,1])) error stop 'Wrong Y min'
         if (any(box_face_3 /= [1.d-3,0.d0,0.d0,0.d0,0.d0,1.d0])) error stop 'Wrong Y max'
-        if (any(box_face_5 /= [0,1,0,1,0,1])) error stop 'Wrong Z min'
+        if (any(box_face_5 /= [0,1,0,1,0,0])) error stop 'Wrong Z min'
         if (any(box_face_6 /= [0,1,0,1,0,1])) error stop 'Wrong Z max'
         call MPI_Barrier(MPI_COMM_WORLD, ierr)
         if (rank == 0) print *, 'PASS: Y and Z faces and int_type on both ranks'

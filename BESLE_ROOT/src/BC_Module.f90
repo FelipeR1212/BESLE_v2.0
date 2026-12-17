@@ -419,7 +419,7 @@ SUBROUTINE BC_Ninterfaces_matrices(ts1,Steps)
 			END DO
 
 			nelem = SIZE(ELEM,1)
-            ALLOCATE(BC_elem(nelem,21))
+            ALLOCATE(BC_elem(nelem,19))
             BC_elem=0.d0
 
 			ALLOCATE(Nodes_BCs(nelem*nnos_el,2))
@@ -438,7 +438,7 @@ SUBROUTINE BC_Ninterfaces_matrices(ts1,Steps)
                     
                     bc(2:19) = (/bc_aux,bc_aux,bc_aux/)        
                     
-                    BC_elem(el,:) = bc
+                    BC_elem(el,:) = bc(1:19)
 
 					Nodes_BCs(3*el-2,:) = (/3*el-2,el/)
 					Nodes_BCs(3*el-1,:) = (/3*el-1,el/)
@@ -457,7 +457,7 @@ SUBROUTINE BC_Ninterfaces_matrices(ts1,Steps)
                     bc(1) = i
                     bc(2:19) = (/bc_aux,bc_aux,bc_aux/)
 
-                    BC_elem(i,:) = bc       
+                    BC_elem(i,:) = bc(1:19)
 						
                 END IF
 

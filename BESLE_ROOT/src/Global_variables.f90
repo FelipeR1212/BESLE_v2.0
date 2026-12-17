@@ -60,7 +60,8 @@ MODULE Global_variables
 	!==================================================================!
 	! Output solutions
     CHARACTER(LEN=300):: fileplace_results
-	INTEGER :: Working_memory = 13, Out_of_core=1
+    ! Zero lets MUMPS size each worker's workspace from the analysis.
+    INTEGER :: Working_memory = 0, Out_of_core=1
 	REAL(8) :: scale_results=1;
 	!==================================================================!
     ! Static analysis

@@ -764,8 +764,7 @@ jobs:
           Copy-Item -LiteralPath $config -Destination (Join-Path $evidenceRoot "legacy-BESLE.nml")
           Copy-Item -LiteralPath $log -Destination (Join-Path $evidenceRoot "legacy-BESLE.log")
 
-          # Two/four ranks are mandatory acceptance. Eight ranks are probed in
-          # an isolated project below because this runner can run out of memory.
+          # Eight ranks use an independent project and the same numeric limits.
           foreach ($processes in @(4)) {
             $selected = $oneStep.Replace("mpi_processes = 2", "mpi_processes = $processes")
             [IO.File]::WriteAllText($config, $selected, $utf8NoBom)
@@ -843,7 +842,7 @@ jobs:
           # success after every count, result, hash and history assertion passed.
           exit 0
 
-      - name: Probe eight MPI processes without hiding resource limits
+      - name: Require eight MPI processes and numerical equivalence
         if: always() && steps.clean_setup.outcome == 'success' && env.BESLE_USER_PROJECT != ''
         shell: pwsh
         run: |
@@ -930,6 +929,7 @@ jobs:
           $record | ConvertTo-Json | Out-File -FilePath (Join-Path $evidenceRoot "eight-process-probe.json") -Encoding utf8
           $summary = "Eight MPI processes: $($record.status). Numerical equivalence passed: $($record.numerical_equivalence_passed)."
           $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+          if (-not $record.numerical_equivalence_passed) { throw $record.explanation }
           exit 0
 
       - name: Verify the installed payload and run corrected cases

@@ -105,12 +105,13 @@ Check the final exit code and the log. A completed setup stage can precede
 a failed solve. `INFOG(1) = -10` indicates a numerically singular matrix.
 Review constraints and possible rigid-body motion. For `-13`, check available
 memory and try two MPI processes or a smaller mesh. Raising the process count
-can increase total memory demand. The solver sets MUMPS `ICNTL(23)` to
-`1024 * Working_memory` MB per working process. This build uses
-`Working_memory = 13` and `Out_of_core = 1` in `Global_variables.f90`.
-These are compile-time settings. The workspace ceiling is separate from
-memory used for BESLE arrays. For workspace errors such as `-9` or `-19`,
-review the limit and available RAM before changing the source and rebuilding.
+can increase total memory demand. With `Working_memory = 0`, MUMPS sizes its
+workspace from the matrix analysis. The previous setting of 13 requested
+a ceiling of 13,312 MB **per worker** even for small models. A positive
+compile-time setting still selects `1024 * Working_memory` MB per worker.
+The log records `ICNTL(23)` and memory statistics from MUMPS. BESLE's own
+arrays also consume RAM. For workspace errors such as `-9` or `-19` review
+the workspace margin and available memory. `Out_of_core = 1` remains enabled.
 Provide disk space in the project for out-of-core data.
 
 ## Installer behavior
@@ -159,11 +160,10 @@ libraries remain limited to one thread per process. The actual MPI count is
 recorded in `BESLE.log`; the two-choice menu is unchanged. For manual Linux or
 Windows commands, MPI's command-line count remains authoritative.
 
-For the published case, installed Windows acceptance requires two and four
-processes. Eight processes are retained as an isolated diagnostic: the current
-Windows runner could start all eight ranks but MUMPS workspace allocation failed
-with error `-13`. This is recorded as resource-limited, not as a numerically
-validated simulation. The launcher does not silently fall back to fewer ranks.
+The Windows installer tests require two, four and eight processes for the
+one-step example. They check the actual rank count and compare every VTK
+value. An allocation failure, including MUMPS error `-13`, fails acceptance.
+The launcher does not silently fall back to fewer ranks.
 Linux tests validate two, four and eight processes. Other counts/cases depend
 on the user's machine and require their own validation.
 

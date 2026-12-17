@@ -75,7 +75,8 @@
 
         mumps_par%ICNTL(14) = 50
         mumps_par%ICNTL(22) = Out_of_core
-		mumps_par%ICNTL(23) = 1024*Working_memory
+        mumps_par%ICNTL(23) = 1024*Working_memory
+        WRITE(*,'(A,I0)') ' MUMPS ICNTL(23) in MB (0 = automatic): ',mumps_par%ICNTL(23)
         mumps_par%ICNTL(4) = 1
 		mumps_par%ICNTL(5) = 0
 		mumps_par%ICNTL(18) = 3
@@ -148,6 +149,7 @@
 !  Solution has been assembled on the host
 
       IF (me.EQ.0) THEN
+           WRITE(*,'(A,4(1X,I0))') ' MUMPS INFOG(18,19,21,22):',mumps_par%INFOG(18:19),mumps_par%INFOG(21:22)
       	   WRITE (*,*) '     -- Solution has been assembled on the host.'
       END IF
 
@@ -207,7 +209,7 @@
         WRITE(*,*) ' '
         WRITE(*,'(A,I3,A,I6,A,I12)') ' MUMPS ERROR (JOB=',job,'): INFOG(1)=',infog1,'  INFOG(2)=',infog2
         IF ((infog1.EQ.-9).OR.(infog1.EQ.-19)) THEN
-          WRITE(*,*) ' Working memory too small: increase Working_memory (ICNTL(23)).'
+          WRITE(*,*) ' Insufficient MUMPS workspace. Review ICNTL(14), ICNTL(23) and available memory.'
         ELSEIF (infog1.EQ.-13) THEN
           WRITE(*,*) ' Memory allocation failed. Reduce the problem size or the number of'
           WRITE(*,*) ' MPI processes per node. Check available memory and disk space.'

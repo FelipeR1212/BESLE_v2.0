@@ -71,8 +71,8 @@ example, run General with its original settings before using the group files.
 
 - **Memory.** More MPI processes can require more total memory. MUMPS error
   -13 indicates an allocation failure. Try two processes or a smaller mesh.
-  Check disk space for out-of-core files. Working_memory and Out_of_core
-  are compile-time options. See docs/WINDOWS.md for details.
+  Check disk space for out-of-core files. MUMPS sizes its workspace
+  automatically. Working_memory and Out_of_core are compile-time options.
 - **Constraints.** For MUMPS error -10 check for rigid-body motion and
   missing constraints. After an error, inspect the log before rerunning.
 - **Thin plates.** This build does not include the proposed near-singular

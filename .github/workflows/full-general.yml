@@ -1,0 +1,156 @@
+name: Full General validation
+
+on:
+  push:
+    branches: [feature/windows-2.1.1]
+    paths:
+      - 'BESLE_ROOT/**'
+      - 'CMakeLists.txt'
+      - 'tests/solver/config/P3.nml'
+      - 'tests/solver/run-p3.sh'
+      - 'tests/solver/check_p3.py'
+      - '.github/workflows/full-general.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  OPENBLAS_CORETYPE: Sandybridge
+  OPENBLAS_VERBOSE: "2"
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check capacity and provide temporary swap for the direct solve
+        run: |
+          free -h
+          df -h .
+          if [[ $(df -BG --output=avail "$RUNNER_TEMP" | tail -1 | tr -dc 0-9) -gt 44 ]]; then
+            swap=$(mktemp "$RUNNER_TEMP/p3-swap.XXXXXX")
+            chmod 600 "$swap"
+            fallocate -l 20G "$swap"
+            sudo mkswap "$swap"
+            sudo swapon "$swap"
+            free -h
+          fi
+      - name: Build with Open MPI and MUMPS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gfortran ninja-build openmpi-bin libopenmpi-dev \
+            libmumps-ptscotch-dev libscalapack-openmpi-dev libopenblas-dev liblapack-dev
+          lib=/usr/lib/x86_64-linux-gnu
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_Fortran_COMPILER=mpifort -DBESLE_BUILD_AUXILIARIES=OFF \
+            -DBESLE_BUILD_SOLVER_TESTS=ON \
+            -DMUMPS_DMUMPS_LIBRARY="$lib/libdmumps_ptscotch.so" \
+            -DMUMPS_COMMON_LIBRARY="$lib/libmumps_common_ptscotch.so"
+          cmake --build build --parallel 2
+      - name: Solve 50 steps on eight ranks
+        run: bash tests/solver/run-p3.sh
+      - name: Record final capacity
+        if: always()
+        run: |
+          free -h
+          df -h .
+          du -sh validation/p3/* || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: general-linux
+          path: |
+            validation/p3/
+            !validation/p3/OOC/
+          retention-days: 7
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@v4
+      - name: Record available memory
+        shell: pwsh
+        run: |
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption,TotalVisibleMemorySize,FreePhysicalMemory,TotalVirtualMemorySize
+          Get-PSDrive -PSProvider FileSystem
+      - name: Install Microsoft MPI runtime
+        shell: pwsh
+        run: |
+          $url = "https://download.microsoft.com/download/a/5/2/a5207ca5-1203-491a-8fb8-906fd68ae623/msmpisetup.exe"
+          $destination = Join-Path $env:RUNNER_TEMP "msmpisetup.exe"
+          $expected = "C305CE3F05D142D519F8DD800D83A4B894FC31BCAD30512CEFB557FEACCBE8B4"
+          Invoke-WebRequest -Uri $url -OutFile $destination
+          $actual = (Get-FileHash -Path $destination -Algorithm SHA256).Hash
+          if ($actual -ne $expected) {
+            throw "Unexpected Microsoft MPI installer hash: $actual"
+          }
+          $process = Start-Process -FilePath $destination -ArgumentList "-unattend" -Wait -PassThru
+          if ($process.ExitCode -ne 0) {
+            throw "Microsoft MPI installation failed with exit code $($process.ExitCode)"
+          }
+
+      - name: Install UCRT64 build toolchain
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+            python
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-gcc-fortran
+            mingw-w64-ucrt-x86_64-msmpi
+            mingw-w64-ucrt-x86_64-mumps
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+
+      - name: Configure
+        shell: msys2 {0}
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_Fortran_COMPILER=/ucrt64/bin/mpifort.exe \
+            -DCMAKE_PREFIX_PATH=/ucrt64 -DBESLE_BUILD_AUXILIARIES=OFF -DBESLE_BUILD_SOLVER_TESTS=ON
+
+          cmake --build build --parallel 2
+      - name: Solve 50 steps on eight ranks
+        shell: msys2 {0}
+        run: MPIEXEC="/c/Program Files/Microsoft MPI/Bin/mpiexec.exe" bash tests/solver/run-p3.sh
+      - name: Record final capacity
+        if: always()
+        shell: pwsh
+        run: |
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption,FreePhysicalMemory,TotalVirtualMemorySize
+          Get-PSDrive -PSProvider FileSystem
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: general-windows
+          path: |
+            validation/p3/
+            !validation/p3/OOC/
+          retention-days: 7
+
+  compare:
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: general-*
+          path: evidence
+      - name: Compare all 50 solutions
+        run: |
+          python3 tools/compare_vtk.py evidence/general-linux/Results evidence/general-windows/Results \
+            --rtol 1e-6 --atol 1e-9 --max-relative-l2 1e-10 --report comparison.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: general-comparison
+          path: comparison.json
+          retention-days: 7

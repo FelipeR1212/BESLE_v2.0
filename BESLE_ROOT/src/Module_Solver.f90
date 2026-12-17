@@ -12,12 +12,14 @@
 
       CONTAINS
 
-      SUBROUTINE Solver_MUMPS(me,nt,time)
+      SUBROUTINE Solver_MUMPS(me,nt,time,reuse,keep)
 
       IMPLICIT NONE
       INCLUDE 'mpif.h'
       INCLUDE 'dmumps_struc.h'
-      TYPE (DMUMPS_STRUC) mumps_par
+      TYPE (DMUMPS_STRUC), SAVE :: mumps_par
+      LOGICAL, OPTIONAL, INTENT(IN) :: reuse, keep
+      LOGICAL :: solve_only, keep_factors
       INTEGER IERR, I
       !REAL(8), ALLOCATABLE :: b(:,:), A_values(:)
       !INTEGER, ALLOCATABLE :: rows_A(:), columns_A(:)
@@ -36,6 +38,17 @@
         WRITE (*,*) ' '
       END IF
 
+      solve_only = .FALSE.
+      keep_factors = .FALSE.
+      IF (PRESENT(reuse)) solve_only = reuse
+      IF (PRESENT(keep)) keep_factors = keep
+      IF (solve_only) THEN
+        IF (me.EQ.0) THEN
+          mumps_par%RHS = b(:,1)
+          WRITE(*,*) '    -- Reuse static LU factors for updated load.'
+        END IF
+        mumps_par%JOB = 3
+      ELSE
 ! Define a communicator for the package.
       mumps_par%COMM = MPI_COMM_WORLD
 
@@ -119,7 +132,10 @@
 				! FIX: counts are INTEGER(8); send in chunks (< 2 GB per message)
 				CALL Send_int_chunks(S_E(j)%row_A,scounts_A(j),j,101)
 				CALL Send_int_chunks(S_E(j)%col_A,scounts_A(j),j,102)
-				CALL Send_real_chunks(S_E(j)%At,scounts_A(j),j,103)
+                CALL Send_real_chunks(S_E(j)%At,scounts_A(j),j,103)
+                ! A completed blocking send transfers ownership to the worker.
+                ! Static repeated solves use its retained copy and LU factors.
+                IF (keep_factors) DEALLOCATE(S_E(j)%row_A,S_E(j)%col_A,S_E(j)%At)
 
 		    END DO
 
@@ -140,6 +156,7 @@
       END IF
 
       mumps_par%JOB = 6
+      END IF
 
       CALL DMUMPS(mumps_par)
 
@@ -158,6 +175,7 @@
         ALLOCATE( x_BEM ( mumps_par%N,1  ) )
         x_BEM(:,1) = mumps_par%RHS
       END IF
+      IF (.NOT.keep_factors) THEN
 !  Deallocate user data
 
       IF (me.EQ.0) THEN
@@ -183,6 +201,7 @@
        CALL MUMPS_Abort(me,mumps_par%JOB,mumps_par%INFOG(1),mumps_par%INFOG(2))
       END IF
 
+      END IF
       !---------------------------------------------------------------------------------
       t2 = MPI_Wtime()
       duration = t2-t1

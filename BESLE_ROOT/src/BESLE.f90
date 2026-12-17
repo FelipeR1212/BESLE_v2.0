@@ -50,6 +50,7 @@ PROGRAM Main
     REAL(8) :: ts12a, ts12b, ts13, ts14, tts
     REAL(8) :: t=0
     INTEGER :: Steps=1, step, root=0
+    LOGICAL :: fixed_static_matrix
     ts0 = 0.d0; ts1 = 0.d0; ts2 = 0.d0; ts3 = 0.d0; ts4 = 0.d0
     ts5 = 0.d0; ts6 = 0.d0; ts7 = 0.d0; ts8 = 0.d0; ts9 = 0.d0
     ts10 = 0.d0; ts11 = 0.d0; ts12a = 0.d0; ts12b = 0.d0
@@ -118,6 +119,8 @@ PROGRAM Main
 
     ! Keep workers at the same assembly boundary as the legacy runtime.
     CALL MPI_Barrier(MPI_COMM_WORLD,mpierr)
+    ! With linear static loads, only the right-hand side changes.
+    fixed_static_matrix = Quasi_static.EQ.1 .AND. Failure.EQ.0 .AND. Transient.EQ.0
     DO step=1,Steps
 
         IF (me.EQ.0) THEN
@@ -143,7 +146,8 @@ PROGRAM Main
         END IF
 
         !7. SOLUTION [A]x = {b}
-        CALL Solver_MUMPS(me,nt,ts8)
+        CALL Solver_MUMPS(me,nt,ts8, fixed_static_matrix.AND.step.GT.1, &
+                          fixed_static_matrix.AND.step.LT.Steps)
 		
         IF (me.EQ.0) THEN
 			

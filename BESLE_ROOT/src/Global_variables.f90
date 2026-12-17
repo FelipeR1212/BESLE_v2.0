@@ -262,7 +262,7 @@ MODULE Global_variables
 
     REAL(8) :: xmin_f, xmax_f, ymin_f, ymax_f, zmin_f, zmax_f  
         
-    INTEGER :: n_TSL, Iteration
+    INTEGER :: n_TSL, Iteration = 0
     TYPE Cell9
         INTEGER, ALLOCATABLE :: GBs(:)
 	REAL(8) :: E0c(5), theta_z_x(2), R(3,3)

@@ -147,15 +147,15 @@ SUBROUTINE Matrices_H_G(nt,me,time)
         Angles(i,:) = Anglesv(i,:)  
         nnos_reg = El_reg(i,1)*nnos_el            
 
-        ALLOCATE(H_G(i)%H(nnos_reg*dof,nnos_reg*dof))
-        ALLOCATE(H_G(i)%G(nnos_reg*dof,nnos_reg*dof))
-        H_G(i)%H = 0.d0; H_G(i)%G = 0.d0;
-
-        H_G(i)%G = G_reg 
-        IF (Transient.EQ.0) THEN
-            H_G(i)%H = H_reg;  
+        IF (Transient.EQ.0.AND.Bodyforces.EQ.0) THEN
+            CALL MOVE_ALLOC(H_reg,H_G(i)%H)
+            CALL MOVE_ALLOC(G_reg,H_G(i)%G)
+        ELSE
+            ALLOCATE(H_G(i)%H(nnos_reg*dof,nnos_reg*dof))
+            ALLOCATE(H_G(i)%G(nnos_reg*dof,nnos_reg*dof))
+            H_G(i)%G = G_reg
+            IF (Transient.EQ.0) H_G(i)%H = H_reg
         END IF
-        
     END IF 
     
     DEALLOCATE(RIt_cell, RIc_cell, RI0m_cell, RIm0_cell, pos_vet)
@@ -264,7 +264,8 @@ SUBROUTINE Matrices_H_G(nt,me,time)
                 DEALLOCATE(M_reg)
             END IF
             !--------------------------------------------------------------------!   
-            DEALLOCATE(H_reg, G_reg)
+            IF (ALLOCATED(H_reg)) DEALLOCATE(H_reg)
+            IF (ALLOCATED(G_reg)) DEALLOCATE(G_reg)
 
         END IF
         !===================================================================================

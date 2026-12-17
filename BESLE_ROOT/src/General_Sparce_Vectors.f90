@@ -160,7 +160,8 @@ SUBROUTINE Final_Sparce_Vectors(ts1,step,nt)
    
     END IF
 	! ----------------------------------------------------------------------------------
-	! Allocating A, G and V auxiliar matrices
+	! A and G are filled sequentially. Avoid touching the unused tail.
+    ! Only entries within the final scounts are sent or multiplied.
 
 	n_rows = N_total+1+val1
 	
@@ -169,15 +170,10 @@ SUBROUTINE Final_Sparce_Vectors(ts1,step,nt)
 		ALLOCATE(S_E_aux(i)%A_aux(s_A_aux(i))) ! A_aux
 		ALLOCATE(S_E_aux(i)%col_A_aux(s_A_aux(i))) ! columns_Aaux
 		ALLOCATE(S_E_aux(i)%row_A_aux(s_A_aux(i))) ! rows_Aaux
-		S_E_aux(i)%A_aux = 0.d0
-		S_E_aux(i)%col_A_aux = 0
-		S_E_aux(i)%row_A_aux = 0
 
 		ALLOCATE(S_E_aux(i)%G_aux(s_G_aux(i))) ! G_aux
 		ALLOCATE(S_E_aux(i)%col_G_aux(s_G_aux(i))) ! columns_Gaux
 		
-		S_E_aux(i)%G_aux = 0.d0
-		S_E_aux(i)%col_G_aux = 0
 		
 		
 		! Matrix [V] Body forces or transient analyses
@@ -711,69 +707,25 @@ SUBROUTINE Final_Sparce_Vectors(ts1,step,nt)
                 
             END DO
         END DO
+        ! Only failure analysis can reassemble a previously consumed row block.
+        IF (Failure.EQ.0) DEALLOCATE(H_G(i)%H,H_G(i)%G)
     END DO
 
     DEALLOCATE(ID_block_reg,ID_index_reg,columns)
 	
 	ALLOCATE(S_E(nt_sub)) 
     
-    ! Matrix A --------------------------------------------------
-    
-	DO i=1,nt_sub-1
-
-		ALLOCATE(S_E(i)%At(s_A_aux(i)))
-		S_E(i)%At = S_E_aux(i)%A_aux
-		DEALLOCATE(S_E_aux(i)%A_aux)
-
-		ALLOCATE(S_E(i)%col_A(s_A_aux(i)))
-		S_E(i)%col_A = S_E_aux(i)%col_A_aux
-		DEALLOCATE(S_E_aux(i)%col_A_aux)
-
-		ALLOCATE(S_E(i)%row_A(s_A_aux(i)))
-		S_E(i)%row_A = S_E_aux(i)%row_A_aux
-		DEALLOCATE(S_E_aux(i)%row_A_aux)		
-
-	END DO
-
-	val1 = n_A-nzA
-	
-	s_A_aux(nt_sub) = s_A_aux(nt_sub) - val1
-
-	ALLOCATE(S_E(nt_sub)%At(s_A_aux(nt_sub)))
-	S_E(nt_sub)%At = S_E_aux(nt_sub)%A_aux(1:s_A_aux(nt_sub))
-	DEALLOCATE(S_E_aux(nt_sub)%A_aux)
-
-	ALLOCATE(S_E(nt_sub)%col_A(s_A_aux(nt_sub)))
-	S_E(nt_sub)%col_A = S_E_aux(nt_sub)%col_A_aux(1:s_A_aux(nt_sub))
-	DEALLOCATE(S_E_aux(nt_sub)%col_A_aux)
-
-	ALLOCATE(S_E(nt_sub)%row_A(s_A_aux(nt_sub)))
-	S_E(nt_sub)%row_A = S_E_aux(nt_sub)%row_A_aux(1:s_A_aux(nt_sub))
-	DEALLOCATE(S_E_aux(nt_sub)%row_A_aux)
-    ! Matrix G --------------------------------------------------
-    
-	DO i=1,nt_sub-1
-
-		ALLOCATE(S_E(i)%G_t(s_G_aux(i)))
-		S_E(i)%G_t = S_E_aux(i)%G_aux
-		DEALLOCATE(S_E_aux(i)%G_aux)
-
-		ALLOCATE(S_E(i)%col_G(s_G_aux(i)))
-		S_E(i)%col_G = S_E_aux(i)%col_G_aux
-		DEALLOCATE(S_E_aux(i)%col_G_aux)
-
-	END DO
-
-	val1 = n_G-nzG
-	s_G_aux(nt_sub) = s_G_aux(nt_sub) - val1
-
-	ALLOCATE(S_E(nt_sub)%G_t(s_G_aux(nt_sub)))
-	S_E(nt_sub)%G_t = S_E_aux(nt_sub)%G_aux(1:s_G_aux(nt_sub))
-	DEALLOCATE(S_E_aux(nt_sub)%G_aux)
-
-	ALLOCATE(S_E(nt_sub)%col_G(s_G_aux(nt_sub)))
-	S_E(nt_sub)%col_G = S_E_aux(nt_sub)%col_G_aux(1:s_G_aux(nt_sub))
-	DEALLOCATE(S_E_aux(nt_sub)%col_G_aux)
+    ! Transfer allocated storage without copying the triplets. The final
+    ! worker may have fewer entries than the original upper bound.
+    s_A_aux(nt_sub) = s_A_aux(nt_sub) - (n_A-nzA)
+    s_G_aux(nt_sub) = s_G_aux(nt_sub) - (n_G-nzG)
+    DO i=1,nt_sub
+        CALL MOVE_ALLOC(S_E_aux(i)%A_aux, S_E(i)%At)
+        CALL MOVE_ALLOC(S_E_aux(i)%col_A_aux, S_E(i)%col_A)
+        CALL MOVE_ALLOC(S_E_aux(i)%row_A_aux, S_E(i)%row_A)
+        CALL MOVE_ALLOC(S_E_aux(i)%G_aux, S_E(i)%G_t)
+        CALL MOVE_ALLOC(S_E_aux(i)%col_G_aux, S_E(i)%col_G)
+    END DO
 
 	rows_G(fi2+1) = nzG + 1
 

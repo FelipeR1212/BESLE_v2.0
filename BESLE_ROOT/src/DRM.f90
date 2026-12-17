@@ -299,7 +299,9 @@ SUBROUTINE Parallel_Uhat_E(reg,sub_nt,me,scounts,displs,Uhat_reg,E_reg,That_reg,
                         Tcv(3*k-2:3*k) =  Tc(k,:)   
                     END DO    
 
-                    vec_row(ind3+ind6:ind4) = (/3*fp-2,3*fp-1,3*fp/)
+                    ! Append exactly three directions for each field point.
+                    ! ind4 is the end of the entire nine-entry triangle.
+                    vec_row(ind3+ind6:ind3+ind6+2) = (/3*fp-2,3*fp-1,3*fp/)
                     ind6 = ind6 + 3
                     
                     ! Vector of rows in the matrix 

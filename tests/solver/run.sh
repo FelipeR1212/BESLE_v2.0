@@ -62,7 +62,3 @@ mkdir -p "$out/transient/Results"
 )
 
 source tests/solver/run-config.sh
-
-if [[ "$suffix" == .exe ]]; then
-  python3 tests/solver/check_launcher.py "$out"
-fi

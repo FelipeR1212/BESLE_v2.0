@@ -89,11 +89,19 @@ and eight-rank MUMPS capacity remain unverified.
 ### Numerical reproducibility
 
 The two x86-64 CI runners use the same OpenBLAS kernel
-(`OPENBLAS_CORETYPE=Haswell`) with one numerical thread per rank. The
+(`OPENBLAS_CORETYPE=Sandybridge`) with one numerical thread per rank. The
 workflow keeps the original component and relative L2 thresholds. An extra
 `auto-blas` run of the half-load case records CPU-selected behavior on
 each host for diagnosis. Its files are separate from the controlled
 comparison. The installed solver and launchers keep automatic dispatch.
+
+The earlier forced Haswell kernel led to a native crash on a Windows runner
+with both the baseline and the updated executable. Automatic selection on
+that runner used Cooperlake and completed the step. See the
+[isolated controls](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/50089005810).
+The CPU choice in this test workflow does not change the Windows installation.
+The separate bounds-checked transient test exercises DRM row indexing in the
+complete solver. It runs with automatic CPU selection on both hosts.
 
 ### Pre-extension regression check
 

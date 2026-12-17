@@ -8,6 +8,8 @@
   unknown keys and report failing input paths before matrix assembly.
 - Read the mesh, material map and element groups once on rank zero. Check
   connectivity, region sizes, Fourier data, group IDs, types and load rows.
+- Store three row indices per DRM field point. The previous assignment
+  could address the rest of the triangle and failed bounds-checked builds.
 - Record the effective namelist and run context in `run_parameters.txt`
   alongside results. Preserve the original transient duration in quick runs.
 - Keep imposed displacements at shared geometric vertices for each Cartesian

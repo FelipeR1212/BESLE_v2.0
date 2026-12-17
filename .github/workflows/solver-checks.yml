@@ -11,7 +11,7 @@ permissions:
 # Keep the BLAS kernel constant across the two x86-64 CI hosts. This is
 # scoped to this test workflow, never to an installed BESLE project.
 env:
-  OPENBLAS_CORETYPE: Haswell
+  OPENBLAS_CORETYPE: Sandybridge
   OPENBLAS_VERBOSE: "2"
 
 jobs:
@@ -56,6 +56,9 @@ jobs:
           export BESLE_REFERENCE_BIN="$PWD/build-2.1.0/bin/BESLE"
           export BESLE_BASELINE_BIN="$PWD/build-phase2/bin/BESLE"
           bash tests/solver/run.sh
+      - name: Exercise transient assembly with bounds checking and automatic BLAS
+        if: always() && hashFiles('build/bin/BESLE*') != ''
+        run: bash tests/solver/bounds.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -134,10 +137,20 @@ jobs:
           export BESLE_REFERENCE_BIN="$PWD/build-2.1.0/bin/BESLE.exe"
           export BESLE_BASELINE_BIN="$PWD/build-phase2/bin/BESLE.exe"
           MPIEXEC="/c/Program Files/Microsoft MPI/Bin/mpiexec.exe" bash tests/solver/run.sh
+      - name: Check native PowerShell project and history
+        if: always() && hashFiles('validation/solver/static/Results/Results.vtk') != ''
+        shell: msys2 {0}
+        run: python3 tests/solver/check_launcher.py "$PWD/validation/solver"
+
       - name: Collect isolated controls if the native Windows test fails
-        if: failure() && hashFiles('build/bin/BESLE.exe', 'build-phase2/bin/BESLE.exe') != ''
+        if: failure() && hashFiles('validation/solver/transient/Results/Results_1.vtk') == '' && hashFiles('build/bin/BESLE.exe') != ''
         shell: msys2 {0}
         run: bash tests/solver/windows-diagnostics.sh
+      - name: Exercise transient assembly with bounds checking and automatic BLAS
+        if: always() && hashFiles('build/bin/BESLE*') != ''
+        shell: msys2 {0}
+        run: |
+          MPIEXEC="/c/Program Files/Microsoft MPI/Bin/mpiexec.exe" bash tests/solver/bounds.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

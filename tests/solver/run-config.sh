@@ -30,6 +30,9 @@ sed 's/1[.]0000000000000000d8/5.0000000000000000d7/' BESLE_ROOT/BESLE.nml > "$ou
 # comparison. Use the same inputs, binary and host. Record the kernel in logs.
 if [[ -n "${OPENBLAS_CORETYPE:-}" ]]; then
   echo "OpenBLAS workflow kernel: $OPENBLAS_CORETYPE"
+  if [[ "${OPENBLAS_VERBOSE:-}" == 2 ]]; then
+    grep -Fi "Core: $OPENBLAS_CORETYPE" "$out/half/BESLE.log"
+  fi
   mkdir -p "$out/auto-blas/"{OOC,Results}
   cp -R "$out/half/Mesh" "$out/half/Material" "$out/half/BESLE.nml" "$out/auto-blas/"
   (

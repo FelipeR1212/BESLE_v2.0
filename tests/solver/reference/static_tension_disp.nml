@@ -1,0 +1,22 @@
+&BESLE_CONFIG
+    mpi_processes = 4
+    mesh_file = 'cube'
+    fileplace_mesh = 'Mesh/Tests/'
+    scale_size_1 = 1.d0
+    material_coefficients_file = 'Material_7'
+    fileplace_material = "Material/Data/Isotropic/"
+    scale_prop_mat = 1e6
+    quasi_static = 1
+    static_steps = 1
+    density = 7850.d0
+    box_face_4 = 0.d0,0.d0, 0.d0,1.d0, 0.d0,1.d0
+    box_face_1 = 0.d0,1.d0, 0.d0,0.d0, 0.d0,1.d0
+    box_face_5 = 0.d0,1.d0, 0.d0,1.d0, 0.d0,0.d0
+    box_face_2 = 4.761904761904762d-4,0.d0, 0.d0,1.d0, 0.d0,1.d0
+    box_face_3 = 0.d0,1.d0, 0.d0,1.d0, 0.d0,1.d0
+    box_face_6 = 0.d0,1.d0, 0.d0,1.d0, 0.d0,1.d0
+    results_file = 'Results'
+    fileplace_results = 'Results/'
+    transient = 0
+    load_profile = 'Heaviside'
+/

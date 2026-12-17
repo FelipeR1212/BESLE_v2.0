@@ -1,0 +1,20 @@
+&BESLE_CONFIG
+    mpi_processes = 4
+    mesh_file = 'Transient'
+    fileplace_mesh = 'Mesh/Box/'
+    scale_size_1 = 1.0000000474974513d-3
+    material_coefficients_file = 'Material_9'
+    fileplace_material = "Material/Data/Isotropic/"
+    scale_prop_mat = 1e6
+    transient = 1
+    time_steps = 3
+    dt = 9.9999999747524271d-7
+    density = 7850.d0
+    load_profile = 'harmonic'
+    omega = 78493.78125d0
+    phase = 0
+    box_face_4 = 0.d0,0.d0,0.d0,0.d0,0.d0,0.d0
+    box_face_2 = 100.d6,1.d0,0.d0,1.d0,0.d0,1.d0
+    results_file = 'Results'
+    fileplace_results = 'Results/'
+/

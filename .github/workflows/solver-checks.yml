@@ -17,7 +17,7 @@ env:
 jobs:
   linux:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - name: Check out the published 2.1.0-rc1 solver for the P2 control
@@ -56,6 +56,8 @@ jobs:
           export BESLE_REFERENCE_BIN="$PWD/build-2.1.0/bin/BESLE"
           export BESLE_BASELINE_BIN="$PWD/build-phase2/bin/BESLE"
           bash tests/solver/run.sh
+      - name: Run the original Linux cases with namelists and a 17280-DOF transient
+        run: python3 tests/solver/regression.py
       - name: Exercise transient assembly with bounds checking and automatic BLAS
         if: always() && hashFiles('build/bin/BESLE*') != ''
         run: bash tests/solver/bounds.sh

@@ -939,6 +939,13 @@ jobs:
           python tests/solver/check_installed.py
           if ($LASTEXITCODE -ne 0) { throw "Installed case validation failed." }
 
+      - name: Run Linux regression cases and face tests through the installed CMD
+        if: always() && steps.clean_setup.outcome == 'success'
+        shell: pwsh
+        run: |
+          python tests/solver/regression.py --installed
+          if ($LASTEXITCODE -ne 0) { throw "Installed reference case validation failed." }
+
       - name: Uninstall BESLE and preserve user results
         if: always() && steps.clean_setup.outcome == 'success'
         shell: pwsh
@@ -1035,6 +1042,7 @@ jobs:
             packaging/windows/stage/third-party-licenses/
             packaging-tests/installed-results/
             packaging-tests/corrected/
+            packaging-tests/reference/
             packaging/windows/stage/VERSION
             packaging/windows/stage/BUILD-PACKAGES.txt
             packaging-tests/overwrite-check.txt

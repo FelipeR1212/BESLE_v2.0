@@ -25,6 +25,17 @@ def measure(file, length=0.01):
         if name == "ux":
             result["ux_max"] = max(face)
             result["loaded_samples"] = len(face)
+            if length == 0.01 and file.parent.parent.name.startswith("P2"):
+                if len(face) != 144:
+                    raise ValueError("Incomplete P2 face in the reference configuration")
+                # Diagnostic only. A narrow mask on deformed coordinates
+                # can select just the most displaced samples on this mesh.
+                x_max = max(p[0] for p in x)
+                masks = {}
+                for exp in (6, 7, 8, 9):
+                    selected = [d[0] for p, d in zip(x, u) if x_max-p[0] < 10.0**(-exp)]
+                    masks[f"1e-{exp}"] = dict(samples=len(selected), mean_m=fmean(selected))
+                result["deformed_x_max_masks_m"] = masks
     for i, name in enumerate(("s11", "s22", "s33", "s23", "s13", "s12")):
         result[name] = fmean(row[i] for row in stress)
     result["e12"] = fmean(row[5] for row in strain)

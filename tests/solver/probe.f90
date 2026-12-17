@@ -15,7 +15,8 @@ program solver_probe
     call MPI_Comm_rank(MPI_COMM_WORLD, rank, ierr)
     call MPI_Comm_size(MPI_COMM_WORLD, nproc, ierr)
     call get_command_argument(1, mode)
-    if (mode /= 'p3' .and. mode /= 'allocation' .and. nproc /= 2) error stop 'Run with two MPI ranks'
+    if (mode /= 'p3' .and. mode /= 'allocation' .and. mode /= 'wide' .and. nproc /= 2) &
+        error stop 'Run with two MPI ranks'
     select case (mode)
     case ('normal')
         if (rank == 0) then
@@ -34,10 +35,12 @@ program solver_probe
         error stop 'Allocation error handler returned'
     case ('p3')
         call p3_inputs()
+    case ('wide')
+        call scatter_wide()
     case ('faces')
         call face_settings()
     case default
-        error stop 'Expected normal, singular, allocation, p3 or faces'
+        error stop 'Expected normal, singular, allocation, p3, wide or faces'
     end select
     call MPI_Finalize(ierr)
 
@@ -186,6 +189,39 @@ contains
         last = first+counts(rank+1)-1
         if (any(part /= full(:,first:last))) error stop 'Wrong MPI column block'
         call MPI_Barrier(MPI_COMM_WORLD, ierr)
+    end subroutine
+
+    subroutine scatter_wide()
+        ! A dense block larger than 2 GiB, independent of regional mesh sizes.
+        integer, parameter :: n=16416
+        integer, allocatable :: counts(:), offsets(:)
+        real(8), allocatable :: full(:,:), part(:,:)
+        integer :: i, j, comm, good, total
+        if (nproc /= 8) error stop 'Expected eight ranks for the large block'
+        allocate(counts(nproc),offsets(nproc))
+        counts = n/nproc
+        offsets = [(i*(n/nproc),i=0,nproc-1)]
+        if (rank == 0) then
+            allocate(full(n,n))
+            do j=1,n
+                do i=1,n
+                    full(i,j) = real((j-1)*n+i,8)
+                end do
+            end do
+        else
+            allocate(full(1,1))
+        end if
+        comm = MPI_COMM_WORLD
+        call Distr_mat2(nproc,rank,comm,counts,offsets,n,n,full,part)
+        good = 0
+        do j=1,counts(rank+1)
+            do i=1,n
+                if (part(i,j) == real((offsets(rank+1)+j-1)*n+i,8)) good = good+1
+            end do
+        end do
+        call MPI_Allreduce(good,total,1,MPI_INTEGER,MPI_SUM,comm,ierr)
+        if (total /= n*n) error stop 'Truncated or misplaced column block'
+        if (rank == 0) print *, 'PASS: large Distr_mat2',total,'values',8_8*total,'bytes'
     end subroutine
 
     subroutine singular_system()

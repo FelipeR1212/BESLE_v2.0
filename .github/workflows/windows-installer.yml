@@ -708,10 +708,11 @@ jobs:
           Copy-Item -LiteralPath (Join-Path $archive.FullName "Results") -Destination (Join-Path $evidenceRoot "previous-results") -Recurse
 
           "BESLE_USER_CONFIG=$config" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "BESLE_USER_VTK=$($newVtk[0].FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "BESLE_USER_HISTORY_VTK=$($oldVtk[0].FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Choose MPI counts through the installed project helper
+        env:
+          OPENBLAS_VERBOSE: "2"
         shell: pwsh
         run: |
           $project = $env:BESLE_USER_PROJECT
@@ -779,9 +780,7 @@ jobs:
             & $pythonExecutable (Join-Path $env:GITHUB_WORKSPACE "tools\compare_vtk.py") `
               $reference $results --rtol 1e-6 --atol 1e-9 --max-relative-l2 1e-10 `
               --report (Join-Path $evidenceRoot "$processes-comparison.json")
-            if ($LASTEXITCODE -ne 0) {
-              throw "Changing the MPI count failed the numerical equivalence criterion."
-            }
+            $automaticComparison = $LASTEXITCODE
           }
 
           # Invalid counts must not replace a log/result or archive anything.
@@ -814,8 +813,30 @@ jobs:
           if ($currentHash -ne $env:BESLE_INSTALLED_EXE_HASH) {
             throw "BESLE.exe changed while selecting MPI counts."
           }
-          "BESLE_USER_VTK=$(Join-Path $project 'Results\Results.vtk')" |
-            Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          # Repeat the same comparison with the cross-platform CI kernel.
+          # Preserve the automatic result and its original acceptance criteria.
+          $env:OPENBLAS_CORETYPE = "Sandybridge"
+          foreach ($processes in @(2, 4)) {
+            $selected = $oneStep.Replace("mpi_processes = 2", "mpi_processes = $processes")
+            [IO.File]::WriteAllText($config, $selected, $utf8NoBom)
+            Invoke-ProjectHelper
+            $control = Join-Path $evidenceRoot "controlled-$processes"
+            Copy-Item -LiteralPath (Join-Path $project "Results") -Destination $control -Recurse
+            Copy-Item -LiteralPath $log -Destination (Join-Path $evidenceRoot "controlled-$processes.log")
+            $record = Get-Content -LiteralPath (Join-Path $control "run_parameters.txt") -Raw
+            if ($record -notmatch "Active MPI processes: $processes\b" -or
+                $record -notmatch 'OPENBLAS_CORETYPE: Sandybridge') {
+              throw "Wrong controlled kernel or process count."
+            }
+          }
+          & $pythonExecutable (Join-Path $env:GITHUB_WORKSPACE "tools\compare_vtk.py") `
+            (Join-Path $evidenceRoot "controlled-2") (Join-Path $evidenceRoot "controlled-4") `
+            --rtol 1e-6 --atol 1e-9 --max-relative-l2 1e-10 `
+            --report (Join-Path $evidenceRoot "controlled-comparison.json")
+          $controlledComparison = $LASTEXITCODE
+          if ($automaticComparison -ne 0 -or $controlledComparison -ne 0) {
+            throw "MPI comparison failed. Automatic exit $automaticComparison, controlled exit $controlledComparison."
+          }
           "Validated 2 (legacy) and 4 MPI processes; invalid counts preserved outputs. See eight-process-probe.json for the separate eight-rank diagnostic." |
             Out-File -FilePath (Join-Path $evidenceRoot "acceptance.txt") -Encoding utf8
           # Rejected native commands intentionally returned nonzero. Only report
@@ -823,6 +844,7 @@ jobs:
           exit 0
 
       - name: Probe eight MPI processes without hiding resource limits
+        if: always() && steps.clean_setup.outcome == 'success' && env.BESLE_USER_PROJECT != ''
         shell: pwsh
         run: |
           $systemPowerShell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
@@ -926,6 +948,17 @@ jobs:
             throw "The BESLE uninstaller was not found."
           }
 
+          # A configured single-step run replaces Results_1.vtk with Results.vtk.
+          # Snapshot the actual files immediately before uninstall, even if the
+          # numerical comparison failed and the project was already rerun.
+          $protected = @{}
+          if ($env:BESLE_USER_PROJECT) {
+            $files = @(Get-ChildItem -LiteralPath $env:BESLE_USER_PROJECT -Recurse -File |
+              Where-Object { $_.Extension -eq ".vtk" -or $_.Name -in @("BESLE.nml", "BESLE-used.nml", "run_parameters.txt", "BESLE.log") })
+            foreach ($file in $files) {
+              $protected[$file.FullName] = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+            }
+          }
           $uninstallArguments = @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART")
           $process = Start-Process -FilePath $uninstaller -ArgumentList $uninstallArguments -Wait -PassThru
           if ($process.ExitCode -ne 0) {
@@ -937,9 +970,17 @@ jobs:
           if (Test-Path -LiteralPath $env:BESLE_TEST_INSTALL_DIR) {
             throw "The BESLE installation directory remained after uninstall."
           }
-          if (-not (Test-Path -LiteralPath $env:BESLE_USER_VTK -PathType Leaf)) {
-            throw "Uninstalling BESLE removed a user result."
+          $currentResults = Join-Path $env:BESLE_USER_PROJECT "Results"
+          if (@($protected.Keys | Where-Object { (Split-Path -Parent $_) -eq $currentResults -and $_ -like "*.vtk" }).Count -eq 0) {
+            throw "No current VTK was available before uninstall."
           }
+          foreach ($path in $protected.Keys) {
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or
+                (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $protected[$path]) {
+              throw "Uninstalling BESLE altered a user file: $path"
+            }
+          }
+          $protected | ConvertTo-Json | Set-Content -Path "packaging-tests\preserved-files.json" -Encoding utf8
           if (-not (Test-Path -LiteralPath $env:BESLE_USER_HISTORY_VTK -PathType Leaf)) {
             throw "Uninstalling BESLE removed archived user results."
           }
@@ -998,6 +1039,7 @@ jobs:
             packaging/windows/stage/BUILD-PACKAGES.txt
             packaging-tests/overwrite-check.txt
             packaging-tests/installation.json
+            packaging-tests/preserved-files.json
             packaging-tests/installed-BESLE.log
             packaging-tests/runtime-edit/
             packaging-tests/auxiliary-runtime/

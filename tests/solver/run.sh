@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Run from the repository root in Bash or MSYS2 UCRT64, on a fresh build.
+set -euo pipefail
+mpi=${MPIEXEC:-mpiexec}
+bin="$PWD/build/bin"
+suffix=""
+if [[ -f "$bin/BESLE.exe" ]]; then suffix=".exe"; fi
+root="$PWD"
+out="$PWD/validation/solver"
+mkdir -p "$out"
+if [[ -e "$out/static" || -e "$out/transient" ]]; then
+  echo "Choose a clean worktree for the solver tests." >&2
+  exit 1
+fi
+unset BESLE_CONFIG_FILE BESLE_MAX_STEPS
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+
+mkdir -p "$out/probe/OOC"
+(
+  cd "$out/probe"
+  "$mpi" -n 2 "$bin/solver-probe$suffix" normal | tee normal.log
+  if "$mpi" -n 2 "$bin/solver-probe$suffix" singular > singular.log 2>&1; then
+    echo "The singular system returned success" >&2
+    exit 1
+  fi
+  cat singular.log
+  grep -Eq 'MUMPS ERROR .*INFOG\(1\)= *-10([^0-9]|$)' singular.log
+  if grep -q 'COMPLETED!' singular.log; then
+    echo "The failed solver reported completion" >&2
+    exit 1
+  fi
+)
+
+mkdir -p "$out/static/"{Mesh,Material,OOC,Results}
+cp tests/solver/static.nml "$out/static/BESLE.nml"
+cp tests/solver/cube.dat "$out/static/Mesh/"
+cp BESLE_ROOT/Material/Data/Isotropic/Material_9.dat "$out/static/Material/"
+(
+  cd "$out/static"
+  "$mpi" -n 2 "$bin/BESLE$suffix" | tee BESLE.log
+  grep -q 'NOTE: Transient=0 and Quasi_static=0' BESLE.log
+  grep -q 'NOTE: Static_steps < 1' BESLE.log
+  test "$(grep -c 'STEP :' BESLE.log)" = 1
+  python3 "$root/tests/solver/check_static.py" Results/Results.vtk
+)
+
+mkdir -p "$out/transient/Results"
+(
+  mkdir -p "$out/transient/Mesh/Box" "$out/transient/Material/Data/Isotropic"
+  cp BESLE_ROOT/BESLE.nml "$out/transient/"
+  cp BESLE_ROOT/Mesh/Box/Transient.dat "$out/transient/Mesh/Box/"
+  cp BESLE_ROOT/Material/Data/Isotropic/Material_9.dat "$out/transient/Material/Data/Isotropic/"
+  cd "$out/transient"
+  mkdir -p OOC
+  BESLE_MAX_STEPS=1 "$mpi" -n 2 "$bin/BESLE$suffix" | tee "$out/transient/BESLE.log"
+  test "$(grep -c 'STEP :' "$out/transient/BESLE.log")" = 1
+  python3 "$root/tools/check_english_ui.py" --log "$out/transient/BESLE.log"
+  test -s Results/Results_1.vtk
+)

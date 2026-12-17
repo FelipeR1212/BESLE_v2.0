@@ -1,0 +1,17 @@
+! Unit cube, E=200 GPa, nu=0, fixed at x=0 and loaded with 100 MPa at x=1.
+! Omit quasi_static and static_steps to exercise the static fallback.
+&BESLE_CONFIG
+    mpi_processes = 2
+    mesh_file = 'cube'
+    fileplace_mesh = 'Mesh/'
+    scale_size_1 = 1.0d0
+    material_coefficients_file = 'Material_9'
+    fileplace_material = 'Material/'
+    scale_prop_mat = 1.0d6
+    transient = 0
+    load_profile = 'Heaviside'
+    box_face_2 = 1.0d8, 1.0d0, 0.0d0, 1.0d0, 0.0d0, 1.0d0
+    box_face_4 = 0.0d0, 0.0d0, 0.0d0, 0.0d0, 0.0d0, 0.0d0
+    results_file = 'Results'
+    fileplace_results = 'Results/'
+/

@@ -10,6 +10,7 @@ if(POLICY CMP0169)
     cmake_policy(SET CMP0169 OLD)
 endif()
 
+option(BESLE_BUILD_SOLVER_TESTS "Build the small MPI solver probes" OFF)
 option(BESLE_BUILD_MAIN "Build the main MPI BESLE solver" ON)
 option(BESLE_BUILD_AUXILIARIES "Build Material, General and Polycrystal tools" ON)
 set(BESLE_VORO_SOURCE_DIR "" CACHE PATH "Existing Voro++ source directory")
@@ -70,6 +71,28 @@ if(BESLE_BUILD_MAIN)
             -fno-range-check
             -fallow-argument-mismatch
         )
+    endif()
+
+    if(BESLE_BUILD_SOLVER_TESTS)
+        add_executable(solver-probe
+            BESLE_ROOT/src/Global_variables.f90
+            BESLE_ROOT/src/Global_functions.f90
+            BESLE_ROOT/src/Module_Solver.f90
+            BESLE_ROOT/src/Response_S_S.f90
+            tests/solver/probe.f90
+        )
+        set_target_properties(solver-probe PROPERTIES
+            Fortran_MODULE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/modules/probe"
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin"
+        )
+        target_link_libraries(solver-probe PRIVATE
+            MUMPS::DMUMPS MPI::MPI_Fortran OpenMP::OpenMP_Fortran LAPACK::LAPACK BLAS::BLAS
+        )
+        if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+            target_compile_options(solver-probe PRIVATE
+                -fimplicit-none -fno-range-check -fallow-argument-mismatch -fbounds-check
+            )
+        endif()
     endif()
 
     if(BUILD_TESTING)

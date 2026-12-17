@@ -85,3 +85,12 @@ boundary-condition assembly. It checks 57 regions, 8,640 triangles, two
 groups and 50 rows of loads per group. It stops before building H and G.
 The two small group cases exercise the solve. The full 50-step P3 solution
 and eight-rank MUMPS capacity remain unverified.
+
+### Numerical reproducibility
+
+The two x86-64 CI runners use the same OpenBLAS kernel
+(`OPENBLAS_CORETYPE=Haswell`) with one numerical thread per rank. The
+workflow keeps the original component and relative L2 thresholds. An extra
+`auto-blas` run of the half-load case records CPU-selected behavior on
+each host for diagnosis. Its files are separate from the controlled
+comparison. The installed solver and launchers keep automatic dispatch.

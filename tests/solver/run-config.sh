@@ -22,9 +22,24 @@ cp -R "$out/transient/Mesh" "$out/transient/Material" "$out/half/"
 sed 's/1[.]0000000000000000d8/5.0000000000000000d7/' BESLE_ROOT/BESLE.nml > "$out/half/BESLE.nml"
 (
   cd "$out/half"
-  BESLE_MAX_STEPS=1 "$mpi" -n 2 "$bin/BESLE$suffix" > BESLE.log
+  BESLE_MAX_STEPS=1 "$mpi" -n 2 "$bin/BESLE$suffix" > BESLE.log 2>&1
   test "$(grep -c 'STEP :' BESLE.log)" = 1
 )
+
+# Keep an independent CPU-dispatch diagnostic alongside the controlled BLAS
+# comparison. Use the same inputs, binary and host. Record the kernel in logs.
+if [[ -n "${OPENBLAS_CORETYPE:-}" ]]; then
+  echo "OpenBLAS workflow kernel: $OPENBLAS_CORETYPE"
+  mkdir -p "$out/auto-blas/"{OOC,Results}
+  cp -R "$out/half/Mesh" "$out/half/Material" "$out/half/BESLE.nml" "$out/auto-blas/"
+  (
+    cd "$out/auto-blas"
+    unset OPENBLAS_CORETYPE
+    BESLE_MAX_STEPS=1 "$mpi" -n 2 "$bin/BESLE$suffix" > BESLE.log 2>&1
+    test "$(grep -c 'STEP :' BESLE.log)" = 1
+    test -s Results/Results_1.vtk
+  )
+fi
 
 for name in P1A P1B P2A P2B; do
   dir="$out/$name"

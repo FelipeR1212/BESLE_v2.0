@@ -8,6 +8,12 @@ on:
 permissions:
   contents: read
 
+# Keep the BLAS kernel constant across the two x86-64 CI hosts. This is
+# scoped to this test workflow, never to an installed BESLE project.
+env:
+  OPENBLAS_CORETYPE: Haswell
+  OPENBLAS_VERBOSE: "2"
+
 jobs:
   linux:
     runs-on: ubuntu-24.04
@@ -125,9 +131,11 @@ jobs:
           path: evidence
       - name: Compare complete VTK output for each solved case
         run: |
+          failed=0
           for case in static transient legacy half P1A P1B P2A P2B P2control shear groups1 groups2; do
             echo "Comparing $case"
             python3 tools/compare_vtk.py "evidence/solver-linux/$case/Results" \
               "evidence/solver-windows/$case/Results" \
-              --rtol 1e-6 --atol 1e-9 --max-relative-l2 1e-10
+              --rtol 1e-6 --atol 1e-9 --max-relative-l2 1e-10 || failed=1
           done
+          exit "$failed"

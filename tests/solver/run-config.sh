@@ -41,6 +41,32 @@ if [[ -n "${OPENBLAS_CORETYPE:-}" ]]; then
   )
 fi
 
+# Isolate reader regressions from machine-dependent BLAS variation. Run the
+# pre-extension binary under the same compiler, MPI, BLAS and host as this build.
+if [[ -n "${BESLE_BASELINE_BIN:-}" ]]; then
+  baseline_cases=(static legacy half)
+  if [[ -n "${OPENBLAS_CORETYPE:-}" ]]; then baseline_cases+=(auto-blas); fi
+  for name in "${baseline_cases[@]}"; do
+    (
+      base="$out/baseline/$name"
+      mkdir -p "$base/"{OOC,Results}
+      cp -R "$out/$name/Mesh" "$out/$name/Material" "$base/"
+      case "$name" in
+        half|auto-blas)
+          sed 's/1[.]0000000000000000d8/5.0000000000000000d7/' "$fixtures/legacy.nml" > "$base/BESLE.nml"
+          ;;
+        *) cp "$out/$name/BESLE.nml" "$base/" ;;
+      esac
+      cd "$base"
+      if [[ "$name" == auto-blas ]]; then unset OPENBLAS_CORETYPE; fi
+      BESLE_MAX_STEPS=1 "$mpi" -n 2 "$BESLE_BASELINE_BIN" > BESLE.log 2>&1 || { tail -80 BESLE.log; exit 1; }
+      test "$(grep -c 'STEP :' BESLE.log)" = 1
+    )
+    echo "Checking pre-extension results on this host: $name"
+    compare_results "baseline/$name" "$name"
+  done
+fi
+
 for name in P1A P1B P2A P2B; do
   dir="$out/$name"
   mkdir -p "$dir/"{Mesh/Custom,Material/Data/Isotropic,OOC,Results}

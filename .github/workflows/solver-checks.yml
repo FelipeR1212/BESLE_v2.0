@@ -26,6 +26,12 @@ jobs:
           ref: 4a173202c747c853ab83e3cdc8994d68e85e8268
           path: reference-2.1.0
           persist-credentials: false
+      - name: Check out the solver before the namelist extension
+        uses: actions/checkout@v4
+        with:
+          ref: 3342582616c78ac9d42b4309bcf4118552a743bf
+          path: reference-phase2
+          persist-credentials: false
       - name: Build with Open MPI and MUMPS
         run: |
           sudo apt-get update
@@ -38,13 +44,18 @@ jobs:
             -DMUMPS_DMUMPS_LIBRARY="$lib/libdmumps_ptscotch.so" \
             -DMUMPS_COMMON_LIBRARY="$lib/libmumps_common_ptscotch.so"
           cmake --build build --parallel 2
-          cmake -S reference-2.1.0 -B build-reference -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_Fortran_COMPILER=mpifort -DBESLE_BUILD_AUXILIARIES=OFF \
-            -DMUMPS_DMUMPS_LIBRARY="$lib/libdmumps_ptscotch.so" \
-            -DMUMPS_COMMON_LIBRARY="$lib/libmumps_common_ptscotch.so"
-          cmake --build build-reference --parallel 2
+          for version in 2.1.0 phase2; do
+            cmake -S "reference-$version" -B "build-$version" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_Fortran_COMPILER=mpifort -DBESLE_BUILD_AUXILIARIES=OFF \
+              -DMUMPS_DMUMPS_LIBRARY="$lib/libdmumps_ptscotch.so" \
+              -DMUMPS_COMMON_LIBRARY="$lib/libmumps_common_ptscotch.so"
+            cmake --build "build-$version" --parallel 2 --target BESLE
+          done
       - name: Check solver, runtime configuration and General inputs
-        run: BESLE_REFERENCE_BIN="$PWD/build-reference/bin/BESLE" bash tests/solver/run.sh
+        run: |
+          export BESLE_REFERENCE_BIN="$PWD/build-2.1.0/bin/BESLE"
+          export BESLE_BASELINE_BIN="$PWD/build-phase2/bin/BESLE"
+          bash tests/solver/run.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -62,6 +73,12 @@ jobs:
         with:
           ref: 4a173202c747c853ab83e3cdc8994d68e85e8268
           path: reference-2.1.0
+          persist-credentials: false
+      - name: Check out the solver before the namelist extension
+        uses: actions/checkout@v4
+        with:
+          ref: 3342582616c78ac9d42b4309bcf4118552a743bf
+          path: reference-phase2
           persist-credentials: false
       - name: Install Microsoft MPI runtime
         shell: pwsh
@@ -102,15 +119,20 @@ jobs:
             -DCMAKE_Fortran_COMPILER=/ucrt64/bin/mpifort.exe \
             -DCMAKE_PREFIX_PATH=/ucrt64 -DBESLE_BUILD_AUXILIARIES=OFF -DBESLE_BUILD_SOLVER_TESTS=ON
 
-          cmake -S reference-2.1.0 -B build-reference -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release -DCMAKE_Fortran_COMPILER=/ucrt64/bin/mpifort.exe \
-            -DCMAKE_PREFIX_PATH=/ucrt64 -DBESLE_BUILD_AUXILIARIES=OFF
+          for version in 2.1.0 phase2; do
+            cmake -S "reference-$version" -B "build-$version" -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release -DCMAKE_Fortran_COMPILER=/ucrt64/bin/mpifort.exe \
+              -DCMAKE_PREFIX_PATH=/ucrt64 -DBESLE_BUILD_AUXILIARIES=OFF
+          done
       - name: Build and test with MS-MPI and MUMPS
         shell: msys2 {0}
         run: |
           cmake --build build --parallel 2
-          cmake --build build-reference --parallel 2
-          export BESLE_REFERENCE_BIN="$PWD/build-reference/bin/BESLE.exe"
+          for version in 2.1.0 phase2; do
+            cmake --build "build-$version" --parallel 2 --target BESLE
+          done
+          export BESLE_REFERENCE_BIN="$PWD/build-2.1.0/bin/BESLE.exe"
+          export BESLE_BASELINE_BIN="$PWD/build-phase2/bin/BESLE.exe"
           MPIEXEC="/c/Program Files/Microsoft MPI/Bin/mpiexec.exe" bash tests/solver/run.sh
       - uses: actions/upload-artifact@v4
         if: always()
@@ -139,3 +161,13 @@ jobs:
               --rtol 1e-6 --atol 1e-9 --max-relative-l2 1e-10 || failed=1
           done
           exit "$failed"
+
+      - name: Report differences with automatic OpenBLAS dispatch
+        if: always()
+        run: |
+          for version in baseline/auto-blas auto-blas; do
+            python3 tools/compare_vtk.py "evidence/solver-linux/$version/Results" \
+              "evidence/solver-windows/$version/Results" \
+              --rtol 1e-6 --atol 1e-9 --max-relative-l2 1e-10 || \
+              echo "::warning::Automatic dispatch exceeds VTK limits for $version. Inspect the comparison."
+          done

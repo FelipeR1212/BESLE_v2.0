@@ -94,3 +94,14 @@ workflow keeps the original component and relative L2 thresholds. An extra
 `auto-blas` run of the half-load case records CPU-selected behavior on
 each host for diagnosis. Its files are separate from the controlled
 comparison. The installed solver and launchers keep automatic dispatch.
+
+### Pre-extension regression check
+
+CI also builds the solver from `3342582616c78ac9d42b4309bcf4118552a743bf`
+on each runner. Use `BESLE_BASELINE_BIN` with an absolute path to that build
+to enable this check locally. The static cube and first transient step at
+full and half load use the original 18-key format on the baseline binary.
+With a selected OpenBLAS kernel, both binaries also rerun the half-load case
+using automatic dispatch. Each comparison between builds on the same host
+is required to pass. The separate cross-host CPU-dispatch comparison reports
+a warning if the results exceed the same tolerances on different CPUs.

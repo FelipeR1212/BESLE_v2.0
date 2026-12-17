@@ -746,7 +746,6 @@ SUBROUTINE Distr_mat2(sub_nt,sub_me,NEWCOMM,scounts,displs,NFA,NCA, &
     INTEGER :: status(MPI_STATUS_SIZE)
     INTEGER :: NCA, NFA
     INTEGER :: sub_nt2, World_group2, New_group2, NEWCOMM2, sub_me2
-    INTEGER :: ndims, oldsize(2), newsize(2), starts(2), newtype
     REAL(8), ALLOCATABLE :: mat_A(:,:), sub_mat_A(:,:), sub_mat_A_aux(:,:)
     INTEGER, ALLOCATABLE :: scounts(:), displs(:)
     INTEGER, ALLOCATABLE :: ranks(:), scounts2(:), displs2(:)
@@ -780,21 +779,10 @@ SUBROUTINE Distr_mat2(sub_nt,sub_me,NEWCOMM,scounts,displs,NFA,NCA, &
         scounts2 = scounts(1:sub_nt2)
         displs2 = displs(1:sub_nt2)
         !---------------------------------------------------------------------------------------------
-        ndims = 2
-        starts = (/0,0/)
-
-        ! Make a newtype array from the global array of matriz A =============
-        oldsize = (/NFA,displs(sub_nt)/)
-        newsize = (/NFA,scounts2(sub_me2+1)/)
-        
-        CALL MPI_TYPE_CREATE_SUBARRAY(ndims, oldsize, newsize, &
-                                           starts, MPI_ORDER_FORTRAN, MPI_REAL8, newtype, mpierr)
-        CALL MPI_TYPE_COMMIT(newtype,mpierr)
-        
-        ! Sending all blocks of same size to all processors inside the group
-        CALL MPI_SCATTERV(mat_A,scounts2*NFA,displs2*NFA,MPI_REAL8,sub_mat_A, & 
-                                         scounts2(sub_me2+1)*NFA,newtype,root,NEWCOMM2,mpierr) 
-        CALL MPI_TYPE_FREE(newtype,mpierr)
+        ! Each contiguous column block contains NFA * scounts2 entries.
+        ! A subarray receive type would count the same block twice.
+        CALL MPI_SCATTERV(mat_A,scounts2*NFA,displs2*NFA,MPI_REAL8,sub_mat_A, &
+                                         scounts2(sub_me2+1)*NFA,MPI_REAL8,root,NEWCOMM2,mpierr)
         
         DEALLOCATE(ranks,scounts2, displs2)
 

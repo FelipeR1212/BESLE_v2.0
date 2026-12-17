@@ -7,6 +7,9 @@
       USE Global_variables
       USE Global_functions
 
+      ! 512 MiB at most for REAL(8), below the MS-MPI message size limit.
+      INTEGER(8), PARAMETER, PRIVATE :: chunk_entries = 67108864_8
+
       CONTAINS
 
       SUBROUTINE Solver_MUMPS(me,nt,time)
@@ -56,10 +59,7 @@
 
       CALL DMUMPS(mumps_par)
       IF (mumps_par%INFOG(1).LT.0) THEN
-       WRITE(6,'(A,A,I6,A,I9)') " ERROR RETURN: ",&
-                  "  mumps_par%INFOG(1)= ", mumps_par%INFOG(1),&
-                  "  mumps_par%INFOG(2)= ", mumps_par%INFOG(2)
-       GOTO 500
+       CALL MUMPS_Abort(me,mumps_par%JOB,mumps_par%INFOG(1),mumps_par%INFOG(2))
       END IF
 
 
@@ -95,13 +95,13 @@
 
 	  		DO j=1,sub_nt
 
-				CALL MPI_Send(scounts_A(j),1,MPI_INTEGER,j,100,MPI_COMM_WORLD,IERR)
+				CALL MPI_Send(scounts_A(j),1,MPI_INTEGER8,j,100,MPI_COMM_WORLD,IERR)
 
 		    END DO
 
 	  ELSE
 
-	    	CALL MPI_Recv(mumps_par%NNZ_loc,1,MPI_INTEGER,0,100,MPI_COMM_WORLD,status,IERR )
+		CALL MPI_Recv(mumps_par%NNZ_loc,1,MPI_INTEGER8,0,100,MPI_COMM_WORLD,status,IERR )
 
 	  END IF
 
@@ -115,17 +115,18 @@
 
 	  		DO j=1,sub_nt
 
-				CALL MPI_Send(S_E(j)%row_A,scounts_A(j),MPI_INTEGER,j,101,MPI_COMM_WORLD,IERR)
-				CALL MPI_Send(S_E(j)%col_A,scounts_A(j),MPI_INTEGER,j,102,MPI_COMM_WORLD,IERR)
-				CALL MPI_Send(S_E(j)%At,scounts_A(j),MPI_REAL8,j,103,MPI_COMM_WORLD,IERR)
+				! FIX: counts are INTEGER(8); send in chunks (< 2 GB per message)
+				CALL Send_int_chunks(S_E(j)%row_A,scounts_A(j),j,101)
+				CALL Send_int_chunks(S_E(j)%col_A,scounts_A(j),j,102)
+				CALL Send_real_chunks(S_E(j)%At,scounts_A(j),j,103)
 
 		    END DO
 
 	  ELSE
 
-			CALL MPI_Recv(mumps_par%IRN_loc,mumps_par%NNZ_loc,MPI_INTEGER,0,101,MPI_COMM_WORLD,status,IERR )
-			CALL MPI_Recv(mumps_par%JCN_loc,mumps_par%NNZ_loc,MPI_INTEGER,0,102,MPI_COMM_WORLD,status,IERR )
-			CALL MPI_Recv(mumps_par%A_loc,mumps_par%NNZ_loc,MPI_REAL8,0,103,MPI_COMM_WORLD,status,IERR )
+			CALL Recv_int_chunks(mumps_par%IRN_loc,mumps_par%NNZ_loc,0,101)
+			CALL Recv_int_chunks(mumps_par%JCN_loc,mumps_par%NNZ_loc,0,102)
+			CALL Recv_real_chunks(mumps_par%A_loc,mumps_par%NNZ_loc,0,103)
 
 	  END IF
 
@@ -142,10 +143,7 @@
       CALL DMUMPS(mumps_par)
 
       IF (mumps_par%INFOG(1).LT.0) THEN
-       WRITE(6,'(A,A,I6,A,I9)') " ERROR RETURN: ",&
-                  "  mumps_par%INFOG(1)= ", mumps_par%INFOG(1),&
-                  "  mumps_par%INFOG(2)= ", mumps_par%INFOG(2)
-       GOTO 500
+       CALL MUMPS_Abort(me,mumps_par%JOB,mumps_par%INFOG(1),mumps_par%INFOG(2))
       END IF
 !  Solution has been assembled on the host
 
@@ -180,23 +178,101 @@
       mumps_par%JOB = -2
       CALL DMUMPS(mumps_par)
       IF (mumps_par%INFOG(1).LT.0) THEN
-       WRITE(6,'(A,A,I6,A,I9)') " ERROR RETURN: ",&
-                  "  mumps_par%INFOG(1)= ", mumps_par%INFOG(1),&
-                  "  mumps_par%INFOG(2)= ", mumps_par%INFOG(2)
-       GOTO 500
+       CALL MUMPS_Abort(me,mumps_par%JOB,mumps_par%INFOG(1),mumps_par%INFOG(2))
       END IF
 
       !---------------------------------------------------------------------------------
-500   t2 = MPI_Wtime()
+      t2 = MPI_Wtime()
       duration = t2-t1
-      CALL MPI_REDUCE(duration,time,1,MPI_DOUBLE,MPI_MAX,0,MPI_COMM_WORLD,IERR);
+      CALL MPI_REDUCE(duration,time,1,MPI_DOUBLE_PRECISION,MPI_MAX,0,MPI_COMM_WORLD,IERR);
       IF (me.EQ.0) THEN
 	    WRITE (*,*) ' '
         WRITE(*,'(A,F15.3,A)') '                                  ...COMPLETED! (Time :',time,'s)'
         WRITE (*,*) ''
       END IF
-      CALL MPI_Bcast(time,1,MPI_DOUBLE,root,MPI_COMM_WORLD,IERR)
+      CALL MPI_Bcast(time,1,MPI_DOUBLE_PRECISION,root,MPI_COMM_WORLD,IERR)
       !---------------------------------------------------------------------------------
 
       END SUBROUTINE Solver_MUMPS
+
+!     FIX: a negative INFOG(1) used to jump to the normal end of the solver
+!     (printing "COMPLETED!") and the run continued with an undefined solution.
+!     INFOG(1) is identical on all processes, so every rank calls MPI_ABORT.
+      SUBROUTINE MUMPS_Abort(me,job,infog1,infog2)
+      USE, INTRINSIC :: iso_fortran_env, ONLY: output_unit
+      IMPLICIT NONE
+      INCLUDE 'mpif.h'
+      INTEGER :: me, job, infog1, infog2, ierr
+      IF (me.EQ.0) THEN
+        WRITE(*,*) ' '
+        WRITE(*,'(A,I3,A,I6,A,I12)') ' MUMPS ERROR (JOB=',job,'): INFOG(1)=',infog1,'  INFOG(2)=',infog2
+        IF ((infog1.EQ.-9).OR.(infog1.EQ.-19)) THEN
+          WRITE(*,*) ' Working memory too small: increase Working_memory (ICNTL(23)).'
+        ELSEIF (infog1.EQ.-13) THEN
+          WRITE(*,*) ' Memory allocation failed: reduce the problem size or the number of'
+          WRITE(*,*) ' MPI processes per node, or enable out-of-core (Out_of_core=1).'
+        ELSEIF (infog1.EQ.-10) THEN
+          WRITE(*,*) ' Numerically singular matrix: check the boundary conditions.'
+        END IF
+        WRITE(*,*) ' See the MUMPS Users Guide (INFOG(1)). BESLE ABORTED.'
+        FLUSH(output_unit)
+      END IF
+      CALL MPI_ABORT(MPI_COMM_WORLD,1,ierr)
+      END SUBROUTINE MUMPS_Abort
+
+!     Use 64-bit offsets and a bounded default-integer count per MPI call.
+      SUBROUTINE Send_int_chunks(buf,n,dest,tag)
+      IMPLICIT NONE
+      INCLUDE 'mpif.h'
+      INTEGER(8) :: n, i0, nc
+      INTEGER :: buf(*), dest, tag, ierr
+      i0 = 1
+      DO WHILE (i0.LE.n)
+        nc = MIN(chunk_entries, n-i0+1)
+        CALL MPI_Send(buf(i0),INT(nc),MPI_INTEGER,dest,tag,MPI_COMM_WORLD,ierr)
+        i0 = i0 + nc
+      END DO
+      END SUBROUTINE Send_int_chunks
+
+      SUBROUTINE Recv_int_chunks(buf,n,src,tag)
+      IMPLICIT NONE
+      INCLUDE 'mpif.h'
+      INTEGER(8) :: n, i0, nc
+      INTEGER :: buf(*), src, tag, ierr, status(MPI_STATUS_SIZE)
+      i0 = 1
+      DO WHILE (i0.LE.n)
+        nc = MIN(chunk_entries, n-i0+1)
+        CALL MPI_Recv(buf(i0),INT(nc),MPI_INTEGER,src,tag,MPI_COMM_WORLD,status,ierr)
+        i0 = i0 + nc
+      END DO
+      END SUBROUTINE Recv_int_chunks
+
+      SUBROUTINE Send_real_chunks(buf,n,dest,tag)
+      IMPLICIT NONE
+      INCLUDE 'mpif.h'
+      INTEGER(8) :: n, i0, nc
+      REAL(8) :: buf(*)
+      INTEGER :: dest, tag, ierr
+      i0 = 1
+      DO WHILE (i0.LE.n)
+        nc = MIN(chunk_entries, n-i0+1)
+        CALL MPI_Send(buf(i0),INT(nc),MPI_REAL8,dest,tag,MPI_COMM_WORLD,ierr)
+        i0 = i0 + nc
+      END DO
+      END SUBROUTINE Send_real_chunks
+
+      SUBROUTINE Recv_real_chunks(buf,n,src,tag)
+      IMPLICIT NONE
+      INCLUDE 'mpif.h'
+      INTEGER(8) :: n, i0, nc
+      REAL(8) :: buf(*)
+      INTEGER :: src, tag, ierr, status(MPI_STATUS_SIZE)
+      i0 = 1
+      DO WHILE (i0.LE.n)
+        nc = MIN(chunk_entries, n-i0+1)
+        CALL MPI_Recv(buf(i0),INT(nc),MPI_REAL8,src,tag,MPI_COMM_WORLD,status,ierr)
+        i0 = i0 + nc
+      END DO
+      END SUBROUTINE Recv_real_chunks
+
       END MODULE Module_Solver

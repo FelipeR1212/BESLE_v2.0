@@ -331,12 +331,12 @@ SUBROUTINE Integration_Points(me,time)
     !---------------------------------------------------------------------------------
     t2 = MPI_Wtime() 
     duration = t2-t1
-    CALL MPI_REDUCE(duration,time,1,MPI_DOUBLE,MPI_MAX,0,MPI_COMM_WORLD,mpierr);
+    CALL MPI_REDUCE(duration,time,1,MPI_DOUBLE_PRECISION,MPI_MAX,0,MPI_COMM_WORLD,mpierr);
     IF (me.EQ.0) THEN
         WRITE(*,'(A,F15.4,A)') 'COMPLETED! (Time :',time,'s)'
         WRITE (*,*) ''
     END IF
-    CALL MPI_Bcast(time,1,MPI_DOUBLE,root,MPI_COMM_WORLD,mpierr)
+    CALL MPI_Bcast(time,1,MPI_DOUBLE_PRECISION,root,MPI_COMM_WORLD,mpierr)
     !---------------------------------------------------------------------------------
 
 END SUBROUTINE Integration_Points

@@ -124,6 +124,10 @@ CONTAINS
     
         CLOSE(1)
 
+        ! NEW (check only): warn if the normals of a single-region mesh point
+        ! inwards. Such a mesh is silently solved with all signs reversed.
+        CALL Check_mesh_orientation
+
         IF (n_Materials.GE.1) THEN
             CALL materials_list(r)
         END IF
@@ -135,7 +139,29 @@ CONTAINS
         
     END SUBROUTINE Read_data
 !===============================================================================!
-
+    SUBROUTINE Check_mesh_orientation
+    ! Single region: volume from the divergence theorem with the normals of the
+    ! mesh file, V = (1/3) sum_e A_e (x_e . n_e). V <= 0 means inward normals.
+        INTEGER :: e
+        REAL(8) :: p1(3), p2(3), p3(3), c(3), vol
+        IF (nreg.NE.1) RETURN
+        IF (SIZE(NORMAL_VECTORS,1).NE.SIZE(ELEM,1)) RETURN
+        vol = 0.d0
+        DO e = 1, SIZE(ELEM,1)
+            p1 = POINTS(ELEM(e,1),:); p2 = POINTS(ELEM(e,2),:); p3 = POINTS(ELEM(e,3),:)
+            c = (/ (p2(2)-p1(2))*(p3(3)-p1(3)) - (p2(3)-p1(3))*(p3(2)-p1(2)), &
+                   (p2(3)-p1(3))*(p3(1)-p1(1)) - (p2(1)-p1(1))*(p3(3)-p1(3)), &
+                   (p2(1)-p1(1))*(p3(2)-p1(2)) - (p2(2)-p1(2))*(p3(1)-p1(1)) /)
+            vol = vol + 0.5d0*SQRT(DOT_PRODUCT(c,c)) * &
+                  DOT_PRODUCT((p1+p2+p3)/3.d0, NORMAL_VECTORS(e,:)) / 3.d0
+        END DO
+        IF (vol.LE.0.d0) THEN
+            WRITE(*,*) ''
+            WRITE(*,'(A,ES12.4)') ' WARNING: the volume computed with the mesh normals is ', vol
+            WRITE(*,*) '         The normals seem to point INTO the solid; results would be wrong.'
+        END IF
+    END SUBROUTINE Check_mesh_orientation
+!===============================================================================!
     SUBROUTINE release_mem
 
         DEALLOCATE(FACES,POINTS,ELEM,NORMAL_VECTORS,El_reg,Volumes)

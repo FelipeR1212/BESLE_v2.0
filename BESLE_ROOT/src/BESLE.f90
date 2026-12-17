@@ -74,6 +74,26 @@ PROGRAM Main
 
 	CALL Setup(me)
 
+	! FIX: an elastostatic analysis needs Quasi_static=1. With Transient=0 and
+	! Quasi_static=0 the load vector {b} was never assembled (zero solution) and
+	! with Static_steps=0 no step was solved. Default to one static step.
+	IF ((Transient.EQ.0).AND.(Quasi_static.EQ.0)) THEN
+		Quasi_static = 1
+		IF (me.EQ.0) WRITE(*,*) ' NOTE: Transient=0 and Quasi_static=0 -> static analysis (Quasi_static=1)'
+	END IF
+
+    ! Output_data_par uses both step counters to name VTK files. Ignore the
+    ! runtime template's 200 transient steps when running a static case.
+    IF (Transient.EQ.0) Time_steps = 0
+	IF ((Quasi_static.EQ.1).AND.(Static_steps.LT.1)) THEN
+		Static_steps = 1
+		IF (me.EQ.0) WRITE(*,*) ' NOTE: Static_steps < 1 -> Static_steps = 1'
+	END IF
+	IF ((Transient.EQ.1).AND.(Time_steps.LT.1)) THEN
+		IF (me.EQ.0) WRITE(*,*) ' ERROR: Transient=1 requires Time_steps >= 1'
+		CALL MPI_ABORT(MPI_COMM_WORLD,1,mpierr)
+	END IF
+
     !0. Matrices of integration points
     CALL Integration_Points(me,ts0)
 
@@ -235,7 +255,7 @@ PROGRAM Main
     !---------------------------------------------------------------------------------
     t2 = MPI_Wtime() 
     duration = t2-t1
-    CALL MPI_REDUCE(duration,global,1,MPI_DOUBLE,MPI_MAX,0,MPI_COMM_WORLD,mpierr);
+    CALL MPI_REDUCE(duration,global,1,MPI_DOUBLE_PRECISION,MPI_MAX,0,MPI_COMM_WORLD,mpierr);
     IF (me.EQ.0) THEN
         WRITE (*,*) '****************************************************************************'
         WRITE (*,*) ''

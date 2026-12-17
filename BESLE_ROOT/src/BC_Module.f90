@@ -345,9 +345,18 @@ SUBROUTINE BC_Ninterfaces_matrices(ts1,Steps)
 		    nelem = SIZE(ELEM,1)
 		    ALLOCATE(BC_elem(nelem,19))
 
+			! FIX: elements that do not lie on any face of the bounding box (e.g. the
+			! wall of a hole or cavity) were left uninitialised. Default: traction free.
+			DO j=1,nelem
+				BC_elem(j,1) = 0.d0   ! no principal face
+				BC_elem(j,2:19) = (/1.d0,0.d0,1.d0,0.d0,1.d0,0.d0, &
+				                    1.d0,0.d0,1.d0,0.d0,1.d0,0.d0, &
+				                    1.d0,0.d0,1.d0,0.d0,1.d0,0.d0/)
+			END DO
+
 			ALLOCATE(Nodes_BCs(nelem*nnos_el,2))
 			Nodes_BCs = 0
-		    
+
 		    INFO2 = 0
 		    DO i=1,npf ! Principal face
 

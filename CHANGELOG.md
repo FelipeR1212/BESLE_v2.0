@@ -1,0 +1,33 @@
+# BESLE changelog
+
+## Windows 2.1.1 (in development)
+
+### Solver corrections
+
+Ported the seven patches prepared by René Quispe Rodriguez for the Linux
+2.0.1 correction set of 15 December 2026, based on BESLE 2.0 (`de44859`).
+The source archive `BESLE_v2.0.1_Linux.zip` has SHA-256
+`1130632ac488a8f6b202905e5059673652b7c45316176da54aeaf56b0550538f`.
+
+- Recover shear stresses using engineering shear in the Voigt stiffness
+  matrix. Tensor shear strains retain their factor of one half.
+- Initialize single-region surfaces outside the bounding-box faces as
+  traction free when element groups are not used.
+- Stop on a negative MUMPS global status during initialization, solution or
+  cleanup. Report the failing job and diagnostic codes before aborting MPI.
+- Send 64-bit local nonzero counts and transfer matrix entries in blocks
+  of at most 2^26 values. Receive contiguous column blocks in Distr_mat2
+  using the correct MPI element type and count.
+- Interpret an analysis with both mode flags cleared as static. Default
+  to one static step when necessary and print a note. Ignore the Windows
+  template's inactive transient step count for static VTK file naming.
+- Use MPI_DOUBLE_PRECISION for double-precision timing reductions and
+  broadcasts in the Fortran sources.
+- Warn when a single-region mesh has nonpositive signed volume. Check the
+  surface normals before interpreting results.
+
+The Windows runtime configuration, optional one-step verification, MPI
+status array and contributor credits are preserved. The installer version
+will be updated during packaging. This entry does not certify large MS-MPI
+runs or eight-process operation. Adaptive near-singular integration for
+thin structures remains outside this correction set.

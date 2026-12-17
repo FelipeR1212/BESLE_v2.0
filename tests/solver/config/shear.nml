@@ -1,0 +1,24 @@
+! Static shear on the unit cube. Exercise all six faces with 16 subdivisions.
+&BESLE_CONFIG
+    mpi_processes = 2
+    mesh_file = 'cube'
+    fileplace_mesh = 'Mesh/'
+    scale_size_1 = 1.d0
+    material_coefficients_file = 'Material_7'
+    fileplace_material = 'Material/'
+    scale_prop_mat = 1.d6
+    transient = 0
+    quasi_static = 1
+    static_steps = 1
+    time_steps = 0
+    dt = 0.d0
+    density = 0.d0
+    int_type = 16
+    load_profile = 'Heaviside'
+    box_face_1 = 0.d0,0.d0, 0.d0,0.d0, 0.d0,1.d0
+    box_face_3 = 1.d-3,0.d0, 0.d0,0.d0, 0.d0,1.d0
+    box_face_2 = 0.d0,1.d0, 0.d0,0.d0, 0.d0,1.d0
+    box_face_4 = 0.d0,1.d0, 0.d0,0.d0, 0.d0,1.d0
+    box_face_5 = 0.d0,1.d0, 0.d0,1.d0, 0.d0,1.d0
+    box_face_6 = 0.d0,1.d0, 0.d0,1.d0, 0.d0,1.d0
+/

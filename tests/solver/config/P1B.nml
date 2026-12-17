@@ -1,0 +1,20 @@
+&BESLE_CONFIG
+    mpi_processes = 2
+    mesh_file = 'Model'
+    fileplace_mesh = 'Mesh/Custom/'
+    scale_size_1 = 1.0d-3
+    material_coefficients_file = 'Iso_nu03'
+    fileplace_material = 'Material/Data/Isotropic/'
+    scale_prop_mat = 1.0d6
+    transient = 0
+    quasi_static = 1
+    static_steps = 1
+    load_profile = 'Heaviside'
+    box_face_2 = 1.0d8, 1.0d0, 0.0d0, 1.0d0, 0.0d0, 1.0d0
+    box_face_4 = 0.0d0, 0.0d0, 0.0d0, 1.0d0, 0.0d0, 1.0d0
+    box_face_1 = 0.0d0, 1.0d0, 0.0d0, 0.0d0, 0.0d0, 1.0d0
+    box_face_5 = 0.0d0, 1.0d0, 0.0d0, 1.0d0, 0.0d0, 0.0d0
+    box_face_6 = 0.0d0, 1.0d0, 0.0d0, 1.0d0, 0.0d0, 0.0d0
+    results_file = 'Results'
+    fileplace_results = 'Results/'
+/

@@ -1,0 +1,68 @@
+"""Compare VTK surface means with the Windows test specification."""
+import json
+import math
+from pathlib import Path
+from statistics import fmean
+import sys
+
+from check_static import field
+
+
+def measure(file, length=0.01):
+    tokens = file.read_text().split()
+    x, u, stress, strain = [field(tokens, key, n) for key, n in
+                            (("POINTS", 3), ("Disp", 3), ("Sigma_ij", 6), ("Epsilon_ij", 6))]
+    if not len(x) == len(u) == len(stress) == len(strain):
+        raise ValueError(f"{file}: inconsistent point counts")
+    # The output stores the deformed coordinates with scale_results = 1.
+    result = {}
+    side = 1.0 if length == 1.0 else 0.01
+    for i, (name, limit) in enumerate(zip(("ux", "uy", "uz"), (length, side, side))):
+        face = [d[i] for p, d in zip(x, u) if abs(p[i] - d[i] - limit) < 1e-8]
+        if not face:
+            raise ValueError(f"{file}: no points found for {name}")
+        result[name] = fmean(face)
+    for i, name in enumerate(("s11", "s22", "s33", "s23", "s13", "s12")):
+        result[name] = fmean(row[i] for row in stress)
+    result["e12"] = fmean(row[5] for row in strain)
+    print(file.parent.parent.name, file.name, result, flush=True)
+    return result
+
+
+def expect(actual, expected, rel, zero_limit=0.0):
+    for key, target in expected.items():
+        atol = zero_limit if target == 0 else 0.
+        if not math.isclose(actual[key], target, rel_tol=rel, abs_tol=atol):
+            raise ValueError(f"{key} = {actual[key]}, expected {target} (rel={rel}, abs={atol})")
+
+
+def check(root):
+    results = {}
+    for case in ("P1A", "P1B", "P2A", "P2B", "shear"):
+        data = measure(root / case / "Results/Results.vtk", 1.0 if case == "shear" else 0.01)
+        results[case] = data
+        if case.startswith("P1"):
+            plane = case == "P1B"
+            disp = dict(ux=4.55e-6, uy=-1.95e-6, uz=0) if plane else dict(ux=5e-6, uy=-1.5e-6, uz=-1.5e-6)
+            stress = dict(s11=100, s22=0, s33=30 if plane else 0, s23=0, s13=0, s12=0)
+            expect(data, disp, 0.02, 0.02 * disp["ux"])
+            expect(data, stress, 0.02, 2.0)
+        elif case.startswith("P2"):
+            expect(data, dict(ux=4.926e-6), 0.005)
+        else:
+            expect(data, dict(s12=210e3 * 0.001 / 2.6, e12=0.0005), 0.01)
+    for regions in (1, 2):
+        case = f"groups{regions}"
+        vals = [measure(root / case / f"Results/Results_{k}.vtk", 0.01 * regions) for k in (1, 2)]
+        results[case] = vals
+        if vals[1]["ux"] <= 0:
+            raise ValueError(f"{case}: expected a positive displacement")
+        expect(vals[0], dict(ux=0.5 * vals[1]["ux"]), 1e-6)
+        if regions == 1:
+            expect(vals[1], dict(ux=results["P2A"]["ux"]), 1e-6)
+    (root / "measurements.json").write_text(json.dumps(results, indent=2, allow_nan=False) + "\n")
+    print("PASS: P1, P2, shear and two-increment group cases")
+
+
+if __name__ == "__main__":
+    check(Path(sys.argv[1]))

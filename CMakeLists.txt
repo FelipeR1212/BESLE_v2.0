@@ -77,6 +77,10 @@ if(BESLE_BUILD_MAIN)
         add_executable(solver-probe
             BESLE_ROOT/src/Global_variables.f90
             BESLE_ROOT/src/Global_functions.f90
+            BESLE_ROOT/src/Set_parameters.f90
+            BESLE_ROOT/src/Int_points.f90
+            BESLE_ROOT/src/Failure_Analysis.f90
+            BESLE_ROOT/src/Discretization.f90
             BESLE_ROOT/src/BC_Module.f90
             BESLE_ROOT/src/Input.f90
             BESLE_ROOT/src/Module_Solver.f90
@@ -117,20 +121,7 @@ if(BESLE_BUILD_MAIN)
     install(TARGETS BESLE RUNTIME DESTINATION ".")
 endif()
 
-if(BESLE_BUILD_AUXILIARIES)
-    add_executable(BESLE-Material
-        BESLE_ROOT/Material/src/Global_variables.f90
-        BESLE_ROOT/Material/src/Set_parameters.f90
-        BESLE_ROOT/Material/src/Fourier_Coefficient.f90
-        BESLE_ROOT/Material/src/Output_data.f90
-        BESLE_ROOT/Material/src/F_Coeff.f90
-    )
-    set_target_properties(BESLE-Material PROPERTIES
-        Fortran_MODULE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/modules/material"
-        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin"
-    )
-    target_link_libraries(BESLE-Material PRIVATE LAPACK::LAPACK BLAS::BLAS)
-
+if(BESLE_BUILD_AUXILIARIES OR (BESLE_BUILD_MAIN AND BESLE_BUILD_SOLVER_TESTS))
     add_executable(BESLE-General
         BESLE_ROOT/Mesh/General/src/Global_variables.f90
         BESLE_ROOT/Mesh/General/src/Set_parameters.f90
@@ -145,14 +136,30 @@ if(BESLE_BUILD_AUXILIARIES)
     target_link_libraries(BESLE-General PRIVATE LAPACK::LAPACK BLAS::BLAS)
 
     if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
-        foreach(auxiliary_target BESLE-Material BESLE-General)
-            target_compile_options(${auxiliary_target} PRIVATE
-                -O0
-                -fimplicit-none
-                -fno-range-check
-                -fallow-argument-mismatch
-            )
-        endforeach()
+        target_compile_options(BESLE-General PRIVATE
+            -O0 -fimplicit-none -fno-range-check -fallow-argument-mismatch
+        )
+    endif()
+endif()
+
+if(BESLE_BUILD_AUXILIARIES)
+    add_executable(BESLE-Material
+        BESLE_ROOT/Material/src/Global_variables.f90
+        BESLE_ROOT/Material/src/Set_parameters.f90
+        BESLE_ROOT/Material/src/Fourier_Coefficient.f90
+        BESLE_ROOT/Material/src/Output_data.f90
+        BESLE_ROOT/Material/src/F_Coeff.f90
+    )
+    set_target_properties(BESLE-Material PROPERTIES
+        Fortran_MODULE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/modules/material"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin"
+    )
+    target_link_libraries(BESLE-Material PRIVATE LAPACK::LAPACK BLAS::BLAS)
+
+    if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+        target_compile_options(BESLE-Material PRIVATE
+            -O0 -fimplicit-none -fno-range-check -fallow-argument-mismatch
+        )
     endif()
 
     if(BESLE_VORO_SOURCE_DIR)

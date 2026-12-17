@@ -1,4 +1,4 @@
-! Small tests of the production Fortran routines, independent of the namelist.
+! Small tests of the production Fortran routines, including runtime configuration.
 program solver_probe
     use mpi
     use Global_variables, only: C_tot, ELEM_GEO_NODES_global, PHY_NODES_global, &
@@ -15,7 +15,7 @@ program solver_probe
     call MPI_Comm_rank(MPI_COMM_WORLD, rank, ierr)
     call MPI_Comm_size(MPI_COMM_WORLD, nproc, ierr)
     call get_command_argument(1, mode)
-    if (nproc /= 2) error stop 'Run with two MPI ranks'
+    if (mode /= 'p3' .and. nproc /= 2) error stop 'Run with two MPI ranks'
     select case (mode)
     case ('normal')
         if (rank == 0) then
@@ -27,12 +27,66 @@ program solver_probe
     case ('singular')
         call singular_system()
         error stop 'MUMPS returned from a singular solve'
+    case ('p3')
+        call p3_inputs()
+    case ('faces')
+        call face_settings()
     case default
-        error stop 'Expected normal or singular'
+        error stop 'Expected normal, singular, p3 or faces'
     end select
     call MPI_Finalize(ierr)
 
 contains
+    subroutine face_settings()
+        use Set_parameters, only: Setup
+        use Global_variables, only: box_face_1, box_face_3, box_face_5, box_face_6, Int_type
+        call Setup(rank)
+        if (Int_type /= 16) error stop 'Wrong integration subdivision'
+        if (any(box_face_1 /= [0,0,0,0,0,1])) error stop 'Wrong Y min'
+        if (any(box_face_3 /= [1.d-3,0.d0,0.d0,0.d0,0.d0,1.d0])) error stop 'Wrong Y max'
+        if (any(box_face_5 /= [0,1,0,1,0,1])) error stop 'Wrong Z min'
+        if (any(box_face_6 /= [0,1,0,1,0,1])) error stop 'Wrong Z max'
+        call MPI_Barrier(MPI_COMM_WORLD, ierr)
+        if (rank == 0) print *, 'PASS: Y and Z faces and int_type on both ranks'
+    end subroutine
+
+    subroutine p3_inputs()
+        ! Exercise the production input stages without allocating H/G or solving P3.
+        use Set_parameters, only: Setup
+        use Global_variables, only: Transient, Quasi_static, Static_steps, BC_groups, &
+            fileplace_BCs, n_Materials, Material_coefficients_database, nreg, Mat_reg, ELEM, BCs
+        use Int_points, only: Integration_Points
+        use Input, only: Read_data
+        use Discretization, only: Subregions_Interfaces, Discretization_Matrices
+        use BC_Module, only: BC_Ninterfaces_matrices
+        real(8) :: elapsed
+        integer :: k
+        if (nproc /= 8) error stop 'P3 requires eight ranks for this test'
+        call Setup(rank)
+        if (Transient /= 0 .or. Quasi_static /= 1 .or. Static_steps /= 50) error stop 'Wrong P3 mode'
+        if (BC_groups /= 2 .or. fileplace_BCs /= 'Mesh/General/BCs/BCs_DAT/') error stop 'Wrong groups'
+        if (n_Materials /= 57 .or. Material_coefficients_database /= 'Composite') error stop 'Wrong materials'
+        call Integration_Points(rank,elapsed)
+        if (rank == 0) then
+            call Read_data(elapsed,1)
+            if (nreg /= 57 .or. size(ELEM,1) /= 8640) error stop 'Wrong mesh'
+            if (count(Mat_reg(:,2)==0) /= 5 .or. count(Mat_reg(:,2)==1) /= 52) error stop 'Wrong material map'
+        end if
+        call Subregions_Interfaces(nproc,rank,elapsed)
+        if (rank == 0) then
+            call Discretization_Matrices(elapsed)
+            call BC_Ninterfaces_matrices(elapsed,Static_steps)
+            do k=1,BC_groups
+                if (BCs(k)%nel <= 0 .or. any(BCs(k)%el < 1) .or. any(BCs(k)%el > size(ELEM,1))) &
+                    error stop 'Invalid P3 group indices'
+                if (.not.all(ieee_is_finite(BCs(k)%bc))) error stop 'Nonfinite group data'
+                print *, 'P3 group, elements, load rows:', k, BCs(k)%nel, size(BCs(k)%bc,1)
+            end do
+            if (any(BCs(1)%bc /= 0.d0) .or. any(BCs(2)%bc(:,1) <= 0.d0)) error stop 'Bad load history'
+            print *, 'PASS: P3 inputs on 8 ranks, 57 regions, 8640 elements, 2 groups, 50 load rows each'
+        end if
+    end subroutine
+
     subroutine simple_shear()
         ! On the z=0 face, t=0. Recover xy shear entirely from u_x=gamma*y.
         real(8), parameter :: gamma=1.d-3, mu=210.d9/(2.d0*1.3d0), lambda=1.5d0*mu

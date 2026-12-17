@@ -60,3 +60,5 @@ mkdir -p "$out/transient/Results"
   python3 "$root/tools/check_english_ui.py" --log "$out/transient/BESLE.log"
   test -s Results/Results_1.vtk
 )
+
+source tests/solver/run-config.sh

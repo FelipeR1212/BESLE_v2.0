@@ -1,0 +1,87 @@
+# Sourced by run.sh after the default transient test, from the repository root.
+fixtures="$root/tests/solver/config"
+compare_results() {
+  python3 "$root/tools/compare_vtk.py" "$out/$1/Results" "$out/$2/Results" \
+    --rtol 1e-6 --atol 1e-9 --max-relative-l2 1e-10
+}
+
+# Repeat the quick run with the unmodified 18-key Windows configuration.
+mkdir -p "$out/legacy/"{OOC,Results}
+cp -R "$out/transient/Mesh" "$out/transient/Material" "$out/legacy/"
+cp "$fixtures/legacy.nml" "$out/legacy/BESLE.nml"
+(
+  cd "$out/legacy"
+  BESLE_MAX_STEPS=1 "$mpi" -n 2 "$bin/BESLE$suffix" > BESLE.log
+  test "$(grep -c 'STEP :' BESLE.log)" = 1
+)
+compare_results legacy transient
+
+for name in P1A P1B P2A P2B; do
+  dir="$out/$name"
+  mkdir -p "$dir/"{Mesh/Custom,Material/Data/Isotropic,OOC,Results}
+  cp "$fixtures/$name.nml" "$dir/BESLE.nml"
+  cp "$fixtures/Model.dat" "$dir/Mesh/Custom/"
+  cp "$fixtures/Iso_nu03.dat" "$dir/Material/Data/Isotropic/"
+done
+
+mkdir -p "$out/shear/"{Mesh,Material,OOC,Results}
+cp "$fixtures/shear.nml" "$out/shear/BESLE.nml"
+cp tests/solver/cube.dat "$out/shear/Mesh/"
+cp BESLE_ROOT/Material/Data/Isotropic/Material_7.dat "$out/shear/Material/"
+(cd "$out/shear" && "$mpi" -n 2 "$bin/solver-probe$suffix" faces | tee faces.log)
+python3 tests/solver/group_cases.py "$out"
+
+for name in P1A P1B P2A P2B shear groups1 groups2; do
+  (
+    cd "$out/$name"
+    echo "Running $name"
+    "$mpi" -n 2 "$bin/BESLE$suffix" > BESLE.log 2>&1 || { tail -80 BESLE.log; exit 1; }
+    if [[ "$name" == groups* ]]; then
+      grep -q 'Element groups override' BESLE.log
+      test "$(grep -c 'STEP :' BESLE.log)" = 2
+    else
+      test "$(grep -c 'STEP :' BESLE.log)" = 1
+    fi
+  )
+done
+grep -q 'NOTE: Transient=0 and Quasi_static=0' "$out/P2B/BESLE.log"
+grep -q 'Test/Mat_1.dat' "$out/groups2/BESLE.log"
+python3 tests/solver/check_cases.py "$out"
+compare_results P2A P2B
+
+# Fail before assembly with a specific diagnostic and a nonzero MPI status.
+reject_config() {
+  local dir="$out/invalid/$1"
+  mkdir -p "$dir"
+  printf '&BESLE_CONFIG\n    %s\n/\n' "$2" > "$dir/BESLE.nml"
+  (
+    cd "$dir"
+    if "$mpi" -n 2 "$bin/BESLE$suffix" > BESLE.log 2>&1; then
+      echo "Unexpected success for $1" >&2
+      exit 1
+    fi
+    grep -F "BESLE CONFIGURATION ERROR: $3" BESLE.log
+  )
+}
+reject_config modes 'transient=1, quasi_static=1' 'transient and quasi_static cannot both be 1'
+reject_config face 'box_face_3=0,1,0,2,0,0' 'box_face_3 needs'
+reject_config groups 'bc_groups=2' 'fileplace_BCs is required'
+reject_config materials 'n_materials=2' 'material_coefficients_database is required'
+reject_config integration 'int_type=3' 'int_type must be'
+
+# Use the unmodified General inputs. Stop at the boundary-condition stage of
+# the 57-region model. The two smaller group cases above include actual solves.
+mkdir -p "$out/P3/Mesh/General/"{Meshes/DAT,BCs/BCs_DAT} "$out/P3/Material/Data/Others/Composite"
+cp "$fixtures/P3.nml" "$out/P3/BESLE.nml"
+cp BESLE_ROOT/Material/Data/Others/Composite/*.dat "$out/P3/Material/Data/Others/Composite/"
+cp BESLE_ROOT/Mesh/General/General.nml "$out/P3/Mesh/General/"
+cp -R BESLE_ROOT/Mesh/General/Meshes/Obj "$out/P3/Mesh/General/Meshes/"
+cp -R BESLE_ROOT/Mesh/General/BCs/BCs_Obj "$out/P3/Mesh/General/BCs/"
+(
+  cd "$out/P3/Mesh/General"
+  "$bin/BESLE-General$suffix" | tee General.log
+  cd ../..
+  export OMPI_MCA_rmaps_base_oversubscribe=1
+  "$mpi" -n 8 "$bin/solver-probe$suffix" p3 | tee inputs.log
+  grep -q 'PASS: P3 inputs' inputs.log
+)

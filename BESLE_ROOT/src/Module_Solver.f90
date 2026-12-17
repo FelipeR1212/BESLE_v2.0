@@ -209,14 +209,17 @@
         IF ((infog1.EQ.-9).OR.(infog1.EQ.-19)) THEN
           WRITE(*,*) ' Working memory too small: increase Working_memory (ICNTL(23)).'
         ELSEIF (infog1.EQ.-13) THEN
-          WRITE(*,*) ' Memory allocation failed: reduce the problem size or the number of'
-          WRITE(*,*) ' MPI processes per node, or enable out-of-core (Out_of_core=1).'
+          WRITE(*,*) ' Memory allocation failed. Reduce the problem size or the number of'
+          WRITE(*,*) ' MPI processes per node. Check available memory and disk space.'
         ELSEIF (infog1.EQ.-10) THEN
           WRITE(*,*) ' Numerically singular matrix: check the boundary conditions.'
         END IF
         WRITE(*,*) ' See the MUMPS Users Guide (INFOG(1)). BESLE ABORTED.'
         FLUSH(output_unit)
       END IF
+!     All ranks returned from DMUMPS with the same global error. An early
+!     MPI_ABORT from a worker can terminate rank zero before it flushes.
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       CALL MPI_ABORT(MPI_COMM_WORLD,1,ierr)
       END SUBROUTINE MUMPS_Abort
 

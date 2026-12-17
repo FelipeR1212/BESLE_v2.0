@@ -28,7 +28,18 @@ mkdir -p "$out/probe/OOC"
   fi
   cat singular.log
   grep -Eq 'MUMPS ERROR .*INFOG\(1\)= *-10([^0-9]|$)' singular.log
-  if grep -q 'COMPLETED!' singular.log; then
+  grep -q 'Numerically singular matrix' singular.log
+  grep -q 'BESLE ABORTED' singular.log
+  # This injected status tests error reporting, not an eight-rank solve.
+  if OMPI_MCA_rmaps_base_oversubscribe=1 "$mpi" -n 8 "$bin/solver-probe$suffix" allocation > allocation.log 2>&1; then
+    echo "The allocation failure returned success" >&2
+    exit 1
+  fi
+  cat allocation.log
+  grep -Eq 'MUMPS ERROR .*INFOG\(1\)= *-13([^0-9]|$)' allocation.log
+  grep -q 'Memory allocation failed' allocation.log
+  grep -q 'BESLE ABORTED' allocation.log
+  if grep -q 'COMPLETED!' singular.log allocation.log; then
     echo "The failed solver reported completion" >&2
     exit 1
   fi

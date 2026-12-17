@@ -10,6 +10,8 @@
   Identify the test version in the solver banner, launcher and setup wizard.
 - Check every installed file and run static, shear, transient and group tests
   through the generated CMD files without MSYS2 on the runtime search path.
+- Wait for rank zero to flush the global MUMPS error explanation before a
+  worker can terminate the MPI job. Check both singular and allocation errors.
 
 ### Input validation and output checks
 

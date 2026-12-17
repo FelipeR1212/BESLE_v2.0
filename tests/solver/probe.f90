@@ -5,7 +5,7 @@ program solver_probe
         Displacement, Traction, dNda_i, N_total, nzA, S_E, scounts_A, b
     use Response_S_S, only: gradient_u, strain_t
     use Global_functions, only: Distr_mat2
-    use Module_Solver, only: Solver_MUMPS
+    use Module_Solver, only: Solver_MUMPS, MUMPS_Abort
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     implicit none
     integer :: ierr, rank, nproc
@@ -15,7 +15,7 @@ program solver_probe
     call MPI_Comm_rank(MPI_COMM_WORLD, rank, ierr)
     call MPI_Comm_size(MPI_COMM_WORLD, nproc, ierr)
     call get_command_argument(1, mode)
-    if (mode /= 'p3' .and. nproc /= 2) error stop 'Run with two MPI ranks'
+    if (mode /= 'p3' .and. mode /= 'allocation' .and. nproc /= 2) error stop 'Run with two MPI ranks'
     select case (mode)
     case ('normal')
         if (rank == 0) then
@@ -27,12 +27,17 @@ program solver_probe
     case ('singular')
         call singular_system()
         error stop 'MUMPS returned from a singular solve'
+    case ('allocation')
+        ! Inject the global status into the real handler without exhausting RAM.
+        if (nproc /= 8) error stop 'Expected eight ranks for the diagnostic'
+        call MUMPS_Abort(rank,6,-13,0)
+        error stop 'Allocation error handler returned'
     case ('p3')
         call p3_inputs()
     case ('faces')
         call face_settings()
     case default
-        error stop 'Expected normal, singular, p3 or faces'
+        error stop 'Expected normal, singular, allocation, p3 or faces'
     end select
     call MPI_Finalize(ierr)
 

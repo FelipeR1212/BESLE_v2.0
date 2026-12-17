@@ -246,9 +246,13 @@ jobs:
       - name: Compile unsigned installer
         shell: pwsh
         run: |
-          & $env:ISCC_PATH "packaging\windows\BESLE.iss"
+          & $env:ISCC_PATH "packaging\windows\BESLE.iss" | Tee-Object -Variable compilerOutput
           if ($LASTEXITCODE -ne 0) {
             throw "Inno Setup failed with exit code $LASTEXITCODE"
+          }
+          $engine = $compilerOutput | Select-String 'Compiler engine version: (.+)' | Select-Object -First 1
+          if ($engine) {
+            "ISCC_VERSION=$($engine.Matches[0].Groups[1].Value)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           }
           $installer = "dist\BESLE-2.1.1-Windows-x64-Setup.exe"
           if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) {
@@ -892,6 +896,10 @@ jobs:
             if ($logText.Substring($globalErrors[0].Index) -match 'COMPLETED!|TOTAL PROCESSING TIME') {
               throw "The failed solve printed a completion message after the MUMPS error."
             }
+            if ($logText -notmatch 'MUMPS ERROR .*INFOG\(1\)\s*=\s*-13\b' -or
+                $logText -notmatch 'Memory allocation failed' -or $logText -notmatch 'BESLE ABORTED') {
+              throw "The MUMPS failure did not preserve the error explanation before MPI shutdown."
+            }
             $record.status = "resource_limited_not_validated"
             $record.mumps_error = -13
             $record.explanation = "MUMPS could not allocate workspace on this Windows runner. Eight-process simulation is not certified; no fallback or solver change was applied."
@@ -966,8 +974,8 @@ jobs:
             "PowerShell: $($PSVersionTable.PSVersion)",
             "Microsoft MPI installer SHA256: C305CE3F05D142D519F8DD800D83A4B894FC31BCAD30512CEFB557FEACCBE8B4"
           )
-          if ($env:ISCC_PATH -and (Test-Path -LiteralPath $env:ISCC_PATH)) {
-            $record += "Inno Setup: $((Get-Item $env:ISCC_PATH).VersionInfo.FileVersion)"
+          if ($env:ISCC_VERSION) {
+            $record += $env:ISCC_VERSION
           }
           $record | Set-Content -Path "dist\environment-windows-installer.txt" -Encoding utf8
 

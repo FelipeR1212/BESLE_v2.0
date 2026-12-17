@@ -73,6 +73,19 @@ jobs:
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-pkgconf
 
+      - name: Verify the numerical toolchain for the 2.1.1 package
+        shell: msys2 {0}
+        run: |
+          pacman -Q | LC_ALL=C sort > BUILD-PACKAGES.txt
+          while read -r package expected; do
+            actual="$(pacman -Q "$package")"
+            echo "$actual"
+            if [[ "$actual" != "$package $expected" ]]; then
+              echo "::error::Expected $package $expected. Review and retest toolchain.lock before packaging."
+              exit 1
+            fi
+          done < <(tr -d '\r' < packaging/windows/toolchain.lock)
+
       - name: Configure native Windows build
         shell: msys2 {0}
         run: |
@@ -141,6 +154,7 @@ jobs:
 
           cp "${runtime_dlls[@]}" packaging/windows/stage/
           bash tools/stage_msys2_licenses.sh packaging/windows/stage
+          cp BUILD-PACKAGES.txt packaging/windows/stage/
 
           cd packaging/windows/stage
           find . -type f ! -name BUNDLED-FILES.sha256 -print0 |
@@ -241,6 +255,24 @@ jobs:
             throw "The expected installer was not generated."
           }
 
+      - name: Refuse to overwrite an existing BESLE version
+        shell: pwsh
+        run: |
+          $other = Join-Path $env:RUNNER_TEMP "besle-other-build"
+          New-Item -ItemType Directory -Path $other | Out-Null
+          $sentinel = Join-Path $other "BESLE.exe"
+          Set-Content -LiteralPath $sentinel -Value "previous executable" -Encoding ascii
+          Set-Content -LiteralPath (Join-Path $other "VERSION") -Value "BESLE_v2.0" -Encoding ascii
+          $previous = (Get-FileHash -LiteralPath $sentinel).Hash
+          $installer = Resolve-Path "dist\BESLE-2.1.1-Windows-x64-Setup.exe"
+          $argsList = @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=`"$other`"")
+          $process = Start-Process -FilePath $installer -ArgumentList $argsList -Wait -PassThru
+          if ($process.ExitCode -ne 7 -or (Get-FileHash -LiteralPath $sentinel).Hash -ne $previous) {
+            throw "Expected a blocked installation with the previous program intact, got $($process.ExitCode)."
+          }
+          "Blocked installation into a simulated older version. The existing executable is unchanged." |
+            Set-Content -Path "packaging-tests\overwrite-check.txt" -Encoding utf8
+
       - name: Remove build-time Microsoft MPI
         shell: pwsh
         run: |
@@ -296,6 +328,14 @@ jobs:
           if (-not (Test-Path -LiteralPath $mpiExecutable -PathType Leaf)) {
             throw "The BESLE installer did not restore the required Microsoft MPI runtime."
           }
+          $installedInfo = [ordered]@{
+            version = $registration.DisplayVersion
+            language = $registration.'Inno Setup: Language'
+            shortcut_target = $target
+            setup_signature = (Get-AuthenticodeSignature -FilePath $installer).Status.ToString()
+            mpiexec_version = (Get-Item -LiteralPath $mpiExecutable).VersionInfo.FileVersion
+          }
+          $installedInfo | ConvertTo-Json | Set-Content -Path "packaging-tests\installation.json" -Encoding utf8
           if (-not (Test-Path -LiteralPath (Join-Path $installDirectory "BESLE.exe") -PathType Leaf)) {
             throw "BESLE.exe was not installed."
           }
@@ -944,6 +984,9 @@ jobs:
             packaging-tests/installed-results/
             packaging-tests/corrected/
             packaging/windows/stage/VERSION
+            packaging/windows/stage/BUILD-PACKAGES.txt
+            packaging-tests/overwrite-check.txt
+            packaging-tests/installation.json
             packaging-tests/installed-BESLE.log
             packaging-tests/runtime-edit/
             packaging-tests/auxiliary-runtime/

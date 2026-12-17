@@ -115,6 +115,13 @@ Provide disk space in the project for out-of-core data.
 
 ## Installer behavior
 
+The installer workflow compares eight numerical packages, including the
+Fortran compiler, with `packaging/windows/toolchain.lock` before building.
+If MSYS2 updates those packages, review the differences and revalidate a
+lock update on the development branch. The lock checks the installed versions.
+It does not archive an MSYS2 mirror. The standalone solver workflow remains
+independent so it can expose compatibility changes in newer compilers.
+
 The unsigned installer is built automatically after the native build succeeds.
 The test build uses a separate application ID, a versioned Start menu entry
 and an optional desktop shortcut. Keep the default `Program Files\BESLE\2.1.1`

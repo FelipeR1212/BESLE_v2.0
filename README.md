@@ -1,4 +1,10 @@
-# BESLE_v2.0
+# BESLE 2.1.1 for Windows (test build)
+
+For the precompiled x64 package, start with the [Windows user guide](packaging/windows/README.md).
+The Windows build includes the 2.0.1 corrections and editable simulation inputs.
+The original BESLE 2.0 description and Linux source installation notes follow.
+
+## BESLE 2.0
 
 A MPI-parallelized Fortran 3D
 

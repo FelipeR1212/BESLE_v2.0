@@ -12,6 +12,7 @@ CONTRIBUTORS = (
     "Andres F. Ramirez Correa",
 )
 SPANS = (
+    "BESLE 2.1.1",
     "By Andres F. Galvis",
     "Contributions: Daniel M. Prada",
     "Lucas S. Moura",

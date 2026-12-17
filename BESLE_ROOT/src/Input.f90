@@ -14,7 +14,7 @@ CONTAINS
         WRITE(*,*) '*****************************************************************************'
         WRITE(*,*) '*****************************************************************************'
         WRITE(*,*) '*****************************************************************************'
-        WRITE(*,*) '                                  BESLE:                               '
+        WRITE(*,*) '                                BESLE 2.1.1                            '
 	    WRITE(*,*) '               Boundary Element Software for 3D Linear Elasticity '
 		WRITE(*,*) '        An MPI-parallelized Fortran package for heterogeneous materials                    '
         WRITE(*,*) ''

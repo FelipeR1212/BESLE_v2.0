@@ -325,8 +325,9 @@ endforeach()
 
 install(FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
-    "${CMAKE_CURRENT_SOURCE_DIR}/README.md"
     "${CMAKE_CURRENT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
+    "${CMAKE_CURRENT_SOURCE_DIR}/CHANGELOG.md"
+    "${CMAKE_CURRENT_SOURCE_DIR}/INSTALL"
     "${CMAKE_CURRENT_SOURCE_DIR}/BESLE_ROOT/BESLE.nml"
     DESTINATION "."
 )
@@ -339,7 +340,8 @@ install(FILES
 )
 
 if(NOT WIN32)
-    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/BESLE_ROOT/VERSION" DESTINATION ".")
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/BESLE_ROOT/VERSION"
+                  "${CMAKE_CURRENT_SOURCE_DIR}/README.md" DESTINATION ".")
 endif()
 
 if(WIN32)
@@ -354,6 +356,7 @@ if(WIN32)
         @ONLY
     )
     install(FILES
+        "${CMAKE_CURRENT_SOURCE_DIR}/packaging/windows/README.md"
         "${CMAKE_CURRENT_SOURCE_DIR}/packaging/windows/run-besle.cmd"
         "${CMAKE_CURRENT_BINARY_DIR}/packaging/run-besle.ps1"
         DESTINATION "."

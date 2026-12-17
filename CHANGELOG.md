@@ -2,6 +2,15 @@
 
 ## Windows 2.1.1 (in development)
 
+### Windows test installer
+
+- Use a distinct application ID, Start menu shortcut and project root for
+  2.1.1. Refuse to install over a different BESLE build.
+- Bundle the Windows user guide, dependency inventory and a SHA-256 manifest.
+  Identify the test version in the solver banner, launcher and setup wizard.
+- Check every installed file and run static, shear, transient and group tests
+  through the generated CMD files without MSYS2 on the runtime search path.
+
 ### Input validation and output checks
 
 - Require a configuration file and at least two active MPI ranks. Identify

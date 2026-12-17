@@ -14,6 +14,13 @@ from check_inputs import settings
 from group_cases import build
 
 
+def checksum_entry(row):
+    # GNU sha256sum uses a space for text and an asterisk for binary (MSYS2).
+    if row[64:66] not in ("  ", " *") or not row[66:] or len(bytes.fromhex(row[:64])) != 32:
+        raise ValueError(f"Malformed checksum: {row}")
+    return row[:64], Path(row[66:])
+
+
 def verify_package(app, evidence):
     manifest = "BUNDLED-FILES.sha256"
     staged = Path("packaging/windows/stage") / manifest
@@ -21,18 +28,17 @@ def verify_package(app, evidence):
         raise ValueError("The installed manifest differs from the build manifest")
     files = {}
     for row in staged.read_text(encoding="utf-8").splitlines():
-        digest, name = row.split("  ", 1)
-        rel = Path(name)
+        digest, rel = checksum_entry(row)
         if rel.is_absolute() or ".." in rel.parts or rel in files:
-            raise ValueError(f"Invalid manifest path {name}")
+            raise ValueError(f"Invalid manifest path {rel}")
         data = (app / rel).read_bytes()
         if sha256(data).hexdigest() != digest:
-            raise ValueError(f"Installed file differs: {name}")
+            raise ValueError(f"Installed file differs: {rel}")
         files[rel] = digest
         if rel.suffix.lower() in (".exe", ".dll") and rel.parent == Path("."):
             offset, = struct.unpack_from("<I", data, 60)
             if data[:2] != b"MZ" or data[offset:offset+6] != b"PE\0\0\x64\x86":
-                raise ValueError(f"Expected a native AMD64 binary: {name}")
+                raise ValueError(f"Expected a native AMD64 binary: {rel}")
     expected = {p.relative_to(staged.parent) for p in staged.parent.rglob("*")
                 if p.is_file() and p != staged}
     if set(files) != expected:

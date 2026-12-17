@@ -946,6 +946,13 @@ jobs:
           python tests/solver/regression.py --installed
           if ($LASTEXITCODE -ne 0) { throw "Installed reference case validation failed." }
 
+      - name: Exercise the portable verification script on x64
+        if: always() && steps.clean_setup.outcome == 'success'
+        shell: powershell
+        run: |
+          .\tests\solver\Validate-BESLE.ps1 -ExpectedCommit $env:GITHUB_SHA `
+            -OutputRoot "$env:GITHUB_WORKSPACE\packaging-tests\desktop"
+
       - name: Uninstall BESLE and preserve user results
         if: always() && steps.clean_setup.outcome == 'success'
         shell: pwsh
@@ -1043,6 +1050,7 @@ jobs:
             packaging-tests/installed-results/
             packaging-tests/corrected/
             packaging-tests/reference/
+            packaging-tests/desktop/**/validation.json
             packaging/windows/stage/VERSION
             packaging/windows/stage/BUILD-PACKAGES.txt
             packaging-tests/overwrite-check.txt
@@ -1053,4 +1061,54 @@ jobs:
             packaging-tests/auxiliary-runtime/
             packaging-tests/mpi-processes/
           if-no-files-found: warn
+          retention-days: 14
+
+  desktop:
+    name: Windows 11 ARM64 compatibility check for the x64 package
+    runs-on: windows-11-arm
+    needs: windows-installer
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: besle-2.1.1-windows-x64
+          path: package
+      - name: Check the downloaded installer on Windows 11
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $os = Get-CimInstance Win32_OperatingSystem
+          $cpu = @(Get-CimInstance Win32_Processor)[0]
+          [void](New-Item -ItemType Directory -Path checks)
+          $file = (Resolve-Path "package\dist\BESLE-2.1.1-Windows-x64-Setup.exe").Path
+          $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+          $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw).Trim() -split '\s+')[0]
+          if ($expected -ne $actual) { throw "Installer hash mismatch." }
+          [ordered]@{ os = $os.Caption; build = $os.BuildNumber; cpu = $cpu.Name
+            cpu_architecture = $cpu.Architecture; installer_sha256 = $actual; commit = $env:GITHUB_SHA
+          } | ConvertTo-Json | Set-Content checks\environment.json -Encoding UTF8
+          if ($os.ProductType -ne 1 -or [int]$os.BuildNumber -lt 22000 -or $cpu.Architecture -ne 12) {
+            throw "Expected a Windows 11 ARM64 client."
+          }
+          $argsList = @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=`"$env:GITHUB_WORKSPACE\checks\setup.log`"")
+          $proc = Start-Process -FilePath $file -ArgumentList $argsList -Wait -PassThru
+          if ($proc.ExitCode -notin @(0,3010)) { throw "Setup failed with exit code $($proc.ExitCode)" }
+          if (!(Test-Path "$env:ProgramFiles\Microsoft MPI\Bin\mpiexec.exe")) {
+            throw "No Microsoft MPI runtime after x64 installation on ARM64."
+          }
+          .\tests\solver\Validate-BESLE.ps1 -ExpectedCommit $env:GITHUB_SHA `
+            -OutputRoot "$env:GITHUB_WORKSPACE\checks"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows11-arm64
+          path: |
+            checks/*.json
+            checks/*.log
+            checks/**/validation.json
+            checks/**/BESLE.log
+            checks/**/BESLE-used.nml
+            checks/**/Results/*.vtk
+            checks/**/Results/run_parameters.txt
           retention-days: 14

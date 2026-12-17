@@ -18,6 +18,7 @@ permissions:
 env:
   OPENBLAS_CORETYPE: Sandybridge
   OPENBLAS_VERBOSE: "2"
+  BESLE_MUMPS_ELEMENT_BLOCKS: "1"
 
 jobs:
   linux:
@@ -29,10 +30,11 @@ jobs:
         run: |
           free -h
           df -h .
-          if [[ $(df -BG --output=avail "$RUNNER_TEMP" | tail -1 | tr -dc 0-9) -gt 44 ]]; then
+          if [[ $(df -BG --output=avail "$RUNNER_TEMP" | tail -1 | tr -dc 0-9) -gt 62 ]]; then
             swap=$(mktemp "$RUNNER_TEMP/p3-swap.XXXXXX")
             chmod 600 "$swap"
-            fallocate -l 20G "$swap"
+            fallocate -l 36G "$swap"
+            sudo chown root:root "$swap"
             sudo mkswap "$swap"
             sudo swapon "$swap"
             free -h
@@ -75,7 +77,7 @@ jobs:
         shell: pwsh
         run: |
           Get-CimInstance Win32_OperatingSystem | Select-Object Caption,TotalVisibleMemorySize,FreePhysicalMemory,TotalVirtualMemorySize
-          Get-PSDrive -PSProvider FileSystem
+          Get-PSDrive -PSProvider FileSystem | Format-Table Name,Used,Free
       - name: Install Microsoft MPI runtime
         shell: pwsh
         run: |

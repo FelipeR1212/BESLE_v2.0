@@ -18,7 +18,8 @@ from group_cases import cube
 HERE = Path(__file__).resolve().parent
 REF = HERE / "reference"
 CASES = ("static_tension", "static_tension_disp", "static_shear", "cavity_tension",
-         "static_noflags", "static_qs_nosteps", "multireg_tension", "inverted", "transient3")
+         "static_noflags", "static_qs_nosteps", "multireg_tension", "inverted", "transient3",
+         "static_shear_supported")
 FACES = ("P1A", "P1B", "P2A", "P2B")
 BIG = "transient_17280"
 
@@ -122,10 +123,15 @@ def metrics(case, folder, ranks, installed):
             raise ValueError("Missing static fallback note")
         if case in ("static_noflags", "static_qs_nosteps") and "NOTE: Static_steps < 1" not in log:
             raise ValueError("Missing default increment note")
-    elif case == "static_shear":
+    elif case.startswith("static_shear"):
         out["sigma12_MPa"] = fmean(row[5] for row in s)
         out["epsilon12"] = fmean(row[5] for row in e)
         out["mean_uz_m"] = fmean(row[2] for row in u)
+        if abs(out["mean_uz_m"]) > 1e-5:
+            if case == "static_shear_supported":
+                raise ValueError("Spurious out-of-plane displacement with Z support")
+            print("::warning::Original shear data leave vertical translation unconstrained. "
+                  "Only the shear components are assessed for this data set.")
         if abs(out["sigma12_MPa"] / (210./2.6) - 1) >= 0.01 or abs(out["epsilon12"]*2000-1) >= 0.01:
             raise ValueError("Shear stress or strain outside 1%")
     elif case == "cavity_tension":

@@ -5,6 +5,8 @@ from shutil import copyfile, copytree, ignore_patterns
 import subprocess
 import sys
 
+from check_inputs import native_path
+
 
 def check(root):
     launcher = Path("build/bin/run-besle.ps1").resolve()
@@ -30,9 +32,9 @@ def check(root):
             raise ValueError(f"{name}: incorrect launcher failure message")
         status[name] = result.returncode
 
-    run("reader", ["tools/test_mpi_launcher.ps1", "-LauncherPath", str(launcher)],
+    run("reader", ["tools/test_mpi_launcher.ps1", "-LauncherPath", native_path(launcher)],
         "MPI reader tests passed.", True)
-    args = [str(launcher), "-ProjectPath", str(project), "-Mode", "Configured", "-NoPause"]
+    args = [native_path(launcher), "-ProjectPath", native_path(project), "-Mode", "Configured", "-NoPause"]
     run("valid", args, "Run completed successfully.", True)
     vtk = project / "Results/Results.vtk"
     record = project / "Results/run_parameters.txt"

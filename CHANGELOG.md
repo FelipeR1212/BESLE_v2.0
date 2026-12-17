@@ -2,6 +2,19 @@
 
 ## Windows 2.1.1 (in development)
 
+### Input validation and output checks
+
+- Require a configuration file and at least two active MPI ranks. Identify
+  unknown keys and report failing input paths before matrix assembly.
+- Read the mesh, material map and element groups once on rank zero. Check
+  connectivity, region sizes, Fourier data, group IDs, types and load rows.
+- Record the effective namelist and run context in `run_parameters.txt`
+  alongside results. Preserve the original transient duration in quick runs.
+- Keep imposed displacements at shared geometric vertices for each Cartesian
+  component. Average free components within each region for VTK visualization.
+- Capture MPI diagnostics and report failed Windows runs explicitly. Check
+  the parameter record and VTK output in the solver's reported directory.
+
 ### Runtime configuration
 
 - Accept all six box faces, static load increments, element groups, regional

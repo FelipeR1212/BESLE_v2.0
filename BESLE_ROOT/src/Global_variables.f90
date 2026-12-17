@@ -172,7 +172,7 @@ MODULE Global_variables
     REAL(8), ALLOCATABLE :: BC_elem(:,:), GEO_NODES_global(:,:), PHY_NODES_global(:,:)
     REAL(8), ALLOCATABLE :: bct_0(:), bct_1(:), bct_2(:), bcs_3(:)
     REAL(8), ALLOCATABLE :: bcd_0(:), bcd_1(:), bcd_2(:), bcsd_3(:)
-	INTEGER, ALLOCATABLE :: nodes_conectivity(:,:), Nodes_BCs(:,:)
+	INTEGER, ALLOCATABLE :: nodes_conectivity(:,:)
 
 	TYPE Cell14
 		INTEGER :: nel, type_bc(3)

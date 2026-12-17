@@ -123,7 +123,7 @@ contains
     subroutine tetrahedron()
         ! Three coordinate faces and one sloping face outside the box faces.
         use Global_variables, only: nreg, POINTS, ELEM, NORMAL_VECTORS, El_reg, &
-            Subregions, GEO_NODES_global, BC_elem, box_face_5
+            Subregions, GEO_NODES_global, BC_elem, box_face_5, IDcomp, nodes_conectivity
         use BC_Module, only: BC_Ninterfaces_matrices
         use Input, only: Check_mesh_orientation
         integer :: i, k
@@ -157,7 +157,10 @@ contains
             GEO_NODES_global(k-2:k,2:4) = POINTS(ELEM(i,:),:)
         end do
         box_face_5 = 0.d0
+        IDcomp = 3 ! Force the shared-node table to grow under bounds checking.
         call BC_Ninterfaces_matrices(elapsed,1)
+        if (size(nodes_conectivity,1) /= 4 .or. any(nodes_conectivity(:,2) /= 2)) &
+            error stop 'Wrong shared-node count for tetrahedron'
         if (BC_elem(1,1) /= 5 .or. any(BC_elem(1,2:19) /= 0.d0)) error stop 'Lost box constraint'
         if (BC_elem(4,1) /= 0 .or. any(BC_elem(4,2:18:2) /= 1.d0) .or. &
             any(BC_elem(4,3:19:2) /= 0.d0)) error stop 'Sloping face is not traction free'

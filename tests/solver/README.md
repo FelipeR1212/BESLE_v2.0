@@ -105,3 +105,26 @@ With a selected OpenBLAS kernel, both binaries also rerun the half-load case
 using automatic dispatch. Each comparison between builds on the same host
 is required to pass. The separate cross-host CPU-dispatch comparison reports
 a warning if the results exceed the same tolerances on different CPUs.
+
+### Input errors, replay and boundary constraints
+
+`check_inputs.py` exercises the executable under MPI with missing, malformed
+and inconsistent inputs. Each rejection must be nonzero and identify the
+failure before producing a step or a result. The test checks all 29 settings
+in both the log and the saved namelist, then replays the static case from
+that record with a path containing spaces. The VTK must be byte-identical.
+
+`check_constraints.py` verifies the imposed displacement component at each
+applicable VTK sample. P2-A and the last step of the equivalent single-region
+group problem must have identical VTK tokens except the title. The old
+static cube has incorrect displacement at several edge vertices. Compare
+its undeformed coordinates at the clamp to 1e-15 m, require zero displacement
+there, and allow up to 1e-18 m roundoff elsewhere in coordinates and
+displacements. All remaining tokens must be identical on the same machine.
+All cross-platform tolerances remain unchanged.
+
+On Windows, `check_launcher.py` runs the generated PowerShell launcher
+against the same native solver and MS-MPI. It covers selector parsing,
+a valid calculation, preservation of prior results, missing input files,
+invalid process counts and a custom result directory. This check runs from
+the build tree. Installer acceptance is a separate packaging step.

@@ -1,7 +1,7 @@
 # Windows support (development branch)
 
 This branch adds a native 64-bit Windows build without changing the mathematical
-model, input data format, output VTK format, or the existing Linux Makefile.
+model or the input and VTK file formats.
 
 ## Current status
 
@@ -79,7 +79,38 @@ See the [test cases](../tests/solver/README.md) for input paths and scope.
 
 `BESLE_MAX_STEPS=1` shortens the published 200-step reference problem for CI.
 When the variable is absent, the active mode uses `time_steps` or `static_steps`.
-The Windows launcher requires the configuration file.
+Both the launcher and the executable require a readable configuration file.
+The solver reads `BESLE_CONFIG_FILE` when set, otherwise `BESLE.nml` in its
+working directory. An input error identifies the parameter or file and
+returns a nonzero MPI status before matrix assembly. A nonempty
+`BESLE_MAX_STEPS` must be a positive integer.
+
+The solver echoes the 29 effective settings and writes `run_parameters.txt`
+in the output directory before solving. Check the final process status and
+VTK files for completion. The record includes the active MPI size, compiler,
+planned steps and requested OpenBLAS kernel. Automatic dispatch is CPU dependent.
+Copy the recorded namelist into a new project with the same input data to
+replay it. Reapply the MPI size and any external step limit separately.
+The original step count controls file numbering and the transient duration.
+
+For the standard project layout, the launcher archives the previous `Results`
+folder, `OOC`, `BESLE-used.nml` and `BESLE.log` in `history`. Create a custom
+`fileplace_results` before running and back it up yourself. The launcher checks
+the solver's reported directory and never moves an arbitrary custom folder.
+
+### MPI failures and memory
+
+Check the final exit code and the log. A completed setup stage can precede
+a failed solve. `INFOG(1) = -10` indicates a numerically singular matrix.
+Review constraints and possible rigid-body motion. For `-13`, check available
+memory and try two MPI processes or a smaller mesh. Raising the process count
+can increase total memory demand. The solver sets MUMPS `ICNTL(23)` to
+`1024 * Working_memory` MB per working process. This build uses
+`Working_memory = 13` and `Out_of_core = 1` in `Global_variables.f90`.
+These are compile-time settings. The workspace ceiling is separate from
+memory used for BESLE arrays. For workspace errors such as `-9` or `-19`,
+review the limit and available RAM before changing the source and rebuilding.
+Provide disk space in the project for out-of-core data.
 
 ## Installer behavior
 

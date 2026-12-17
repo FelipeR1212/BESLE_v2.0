@@ -1339,7 +1339,7 @@ SUBROUTINE connectivity_plot(Field)
 
 		DO j = 1,cont
 
-			nob = nodes_conectivity(i,j+3)		
+			nob = nodes_conectivity(i,j+2)
 
 			field_no = field_no + Field(nob,:)
 
@@ -1351,7 +1351,7 @@ SUBROUTINE connectivity_plot(Field)
 
 		DO j = 1,cont
 
-			nob = nodes_conectivity(i,j+3)
+			nob = nodes_conectivity(i,j+2)
 
 			Field(nob,:) = field_no
 
@@ -1381,7 +1381,7 @@ SUBROUTINE connectivity_plot_disp(Field)
         DO j = 1,3
             value(j) = Field(no,j)
             DO k = 1,count
-                node = nodes_conectivity(i,k+3)
+                node = nodes_conectivity(i,k+2)
                 value(j) = value(j)+Field(node,j)
             END DO
             value(j) = value(j)/(count+1)
@@ -1389,7 +1389,7 @@ SUBROUTINE connectivity_plot_disp(Field)
         fixed = .FALSE.
         DO k = 0,count
             node = no
-            IF (k.GT.0) node = nodes_conectivity(i,k+3)
+            IF (k.GT.0) node = nodes_conectivity(i,k+2)
             el = (node-1)/nnos_el+1
             ! Unassigned interfaces have an all-zero BC row.
             IF (BC_elem(el,1).EQ.0.d0) CYCLE
@@ -1403,7 +1403,7 @@ SUBROUTINE connectivity_plot_disp(Field)
         END DO
         Field(no,:) = value
         DO k = 1,count
-            Field(nodes_conectivity(i,k+3),:) = value
+            Field(nodes_conectivity(i,k+2),:) = value
         END DO
     END DO
 END SUBROUTINE connectivity_plot_disp

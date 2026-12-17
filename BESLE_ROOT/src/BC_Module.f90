@@ -18,9 +18,9 @@ SUBROUTINE BC_Ninterfaces_matrices(ts1,Steps)
     
     INTEGER :: npf, nfaces, i, j, pos, INFO, INFO2, ind1, n_el, nelem, el, face
     INTEGER ::  principal_face, cont1, ind, face_bc, ind2, ind3, ind4, k
-    INTEGER :: cont, cond, vec_face(6), val, BC_info(6,2)
+    INTEGER :: cont, cond, vec_face(6), val
     REAL(8) :: val_max_x, val_max_y, val_max_z, bc(21), bc_aux(6), Tol
-	REAL(8) :: vec_box_bc(6), vec_aux(6)
+	REAL(8) :: vec_box_bc(6)
     !REAL(8), ALLOCATABLE :: BC_elem_aux(:,:)
     INTEGER, ALLOCATABLE :: bc_new_aux(:,:)
 
@@ -85,31 +85,6 @@ SUBROUTINE BC_Ninterfaces_matrices(ts1,Steps)
 		
 		
 		CALL bct_vector(Steps)
-		BC_info = 0
-		
-		DO i=1,cont1
-
-			ind1 = 7*i-6
-			ind2 = 7*i
-
-			vec_aux = T_D_BC(ind1+1:ind2)
-			val = T_D_BC(ind1)
-		    
-			cond = 0
-			DO j=1,3
-
-				cond = cond + INT(vec_aux(2*j))
-
-			END DO
-
-			IF (cond.EQ.0) THEN ! displacement imposed
-
-				BC_info(val,:) = (/val, cond/) ! face and type of condition
-				
-			ENDIF
-			
-
-		END DO
 
 	END IF
 	
@@ -197,8 +172,6 @@ SUBROUTINE BC_Ninterfaces_matrices(ts1,Steps)
             BC_elem = 0.d0
             cont = 0
 
-			ALLOCATE(Nodes_BCs(nelem*nnos_el,2))
-			Nodes_BCs = 0
             
 
             DO el=1,nelem
@@ -228,13 +201,6 @@ SUBROUTINE BC_Ninterfaces_matrices(ts1,Steps)
            
                         BC_elem(el,:) = bc
 
-						IF (BC_info(principal_face,1).NE.0) THEN
-			
-							Nodes_BCs(3*el-2,:) = (/3*el-2,el/)
-							Nodes_BCs(3*el-1,:) = (/3*el-1,el/)
-							Nodes_BCs(3*el,:) = (/3*el,el/)
-
-						END IF
                        
                        !if (principal_face.EQ.5) then
             
@@ -256,8 +222,6 @@ SUBROUTINE BC_Ninterfaces_matrices(ts1,Steps)
             ALLOCATE(BC_elem(nelem,21))
             BC_elem=0.d0
 
-			ALLOCATE(Nodes_BCs(nelem*nnos_el,2))
-			Nodes_BCs = 0
 
 			DO i=1,BC_groups
 
@@ -274,9 +238,6 @@ SUBROUTINE BC_Ninterfaces_matrices(ts1,Steps)
                     
                     BC_elem(el,:) = bc
 
-					Nodes_BCs(3*el-2,:) = (/3*el-2,el/)
-					Nodes_BCs(3*el-1,:) = (/3*el-1,el/)
-					Nodes_BCs(3*el,:) = (/3*el,el/)
 
 				END DO
 			END DO
@@ -321,8 +282,6 @@ SUBROUTINE BC_Ninterfaces_matrices(ts1,Steps)
 				                    1.d0,0.d0,1.d0,0.d0,1.d0,0.d0/)
 			END DO
 
-			ALLOCATE(Nodes_BCs(nelem*nnos_el,2))
-			Nodes_BCs = 0
 
 		    INFO2 = 0
 		    DO i=1,npf ! Principal face
@@ -340,9 +299,6 @@ SUBROUTINE BC_Ninterfaces_matrices(ts1,Steps)
 						BC_elem(j,1) = principal_face
 		                BC_elem(j,2:19) = bc(2:19)
 						
-						Nodes_BCs(3*j-2,:) = (/3*j-2,el/)
-						Nodes_BCs(3*j-1,:) = (/3*j-1,el/)
-						Nodes_BCs(3*j,:) = (/3*j,el/)
 
 		            END IF 
 		            
@@ -358,8 +314,6 @@ SUBROUTINE BC_Ninterfaces_matrices(ts1,Steps)
             ALLOCATE(BC_elem(nelem,19))
             BC_elem=0.d0
 
-			ALLOCATE(Nodes_BCs(nelem*nnos_el,2))
-			Nodes_BCs = 0
 
 			DO i=1,BC_groups
 
@@ -376,9 +330,6 @@ SUBROUTINE BC_Ninterfaces_matrices(ts1,Steps)
                     
                     BC_elem(el,:) = bc(1:19)
 
-					Nodes_BCs(3*el-2,:) = (/3*el-2,el/)
-					Nodes_BCs(3*el-1,:) = (/3*el-1,el/)
-					Nodes_BCs(3*el,:) = (/3*el,el/)
 
 				END DO
 			END DO
@@ -895,7 +846,9 @@ SUBROUTINE nodes_conectivity_geo
 	ALLOCATE(ELEM_aux(nelem,3))
 	ELEM_aux = ELEM_GEO_NODES_global(:,2:4)
 
-	ALLOCATE(nodes_conectivity_aux(nelem*nnos_el,IDcomp))
+	! Store the representative, neighbour count and all coincident nodes.
+    ! IDcomp is an initial capacity, not a bound on mesh vertex degree.
+    ALLOCATE(nodes_conectivity_aux(nelem*nnos_el,MAX(3,IDcomp)))
 	nodes_conectivity_aux = 0
 
 	DO i=1,nreg
@@ -941,21 +894,13 @@ SUBROUTINE nodes_conectivity_geo
 
 										cont = cont + 1
 										
-										nodes_conectivity_aux(no,cont+3) = nob
+                                        IF (cont+2.GT.SIZE(nodes_conectivity_aux,2)) THEN
+                                            CALL grow_connectivity(nodes_conectivity_aux)
+                                        END IF
+                                        nodes_conectivity_aux(no,cont+2) = nob
 
 										ELEM_aux(elb,kk) = 0
 
-										IF (el .EQ. Nodes_BCs(no,2)) THEN 
-											
-											nodes_conectivity_aux(no,3) = el
-
-										END IF
-
-										IF (elb .EQ. Nodes_BCs(nob,2)) THEN 
-
-											nodes_conectivity_aux(no,3) = elb
-
-										END IF
 
 									END IF
 
@@ -980,7 +925,7 @@ SUBROUTINE nodes_conectivity_geo
 
 	max_cont = MAXVAL(nodes_conectivity_aux(:,2))
 
-	ALLOCATE(nodes_conectivity_aux2(nelem*nnos_el,max_cont+3))
+	ALLOCATE(nodes_conectivity_aux2(nelem*nnos_el,max_cont+2))
 	nodes_conectivity_aux2 = 0
 	cont2 = 0
 	DO i = 1,nelem*nnos_el
@@ -991,7 +936,7 @@ SUBROUTINE nodes_conectivity_geo
 
 			cont2 = cont2 + 1
 			cont = nodes_conectivity_aux(i,2)
-			nodes_conectivity_aux2(cont2,1:cont+3) = nodes_conectivity_aux(i,1:cont+3)
+			nodes_conectivity_aux2(cont2,1:cont+2) = nodes_conectivity_aux(i,1:cont+2)
 
 		END IF
 
@@ -999,12 +944,21 @@ SUBROUTINE nodes_conectivity_geo
 
 	DEALLOCATE(nodes_conectivity_aux)
 
-	ALLOCATE(nodes_conectivity(cont2,max_cont+3))
+	ALLOCATE(nodes_conectivity(cont2,max_cont+2))
 
 	nodes_conectivity = nodes_conectivity_aux2(1:cont2,:)
 
 	DEALLOCATE(nodes_conectivity_aux2, ELEM_aux)
 	
+CONTAINS
+    SUBROUTINE grow_connectivity(table)
+        INTEGER, ALLOCATABLE, INTENT(INOUT) :: table(:,:)
+        INTEGER, ALLOCATABLE :: larger(:,:)
+        ALLOCATE(larger(SIZE(table,1),2*SIZE(table,2)))
+        larger = 0
+        larger(:,1:SIZE(table,2)) = table
+        CALL MOVE_ALLOC(larger,table)
+    END SUBROUTINE
 END SUBROUTINE nodes_conectivity_geo
 !===============================================================================!
 END MODULE BC_Module

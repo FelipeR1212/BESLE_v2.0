@@ -117,26 +117,6 @@ sed 's/transient = 0/transient = 1, time_steps = 1, dt = 1.d-6, density = 1.d-12
   test "$(grep -c 'STEP :' BESLE.log)" = 1
 )
 
-# Fail before assembly with a specific diagnostic and a nonzero MPI status.
-reject_config() {
-  local dir="$out/invalid/$1"
-  mkdir -p "$dir"
-  printf '&BESLE_CONFIG\n    %s\n/\n' "$2" > "$dir/BESLE.nml"
-  (
-    cd "$dir"
-    if "$mpi" -n 2 "$bin/BESLE$suffix" > BESLE.log 2>&1; then
-      echo "Unexpected success for $1" >&2
-      exit 1
-    fi
-    grep -F "BESLE CONFIGURATION ERROR: $3" BESLE.log
-  )
-}
-reject_config modes 'transient=1, quasi_static=1' 'transient and quasi_static cannot both be 1'
-reject_config face 'box_face_3=0,1,0,2,0,0' 'box_face_3 needs'
-reject_config groups 'bc_groups=2' 'fileplace_BCs is required'
-reject_config materials 'n_materials=2' 'material_coefficients_database is required'
-reject_config integration 'int_type=3' 'int_type must be'
-
 # Use the unmodified General inputs. Stop at the boundary-condition stage of
 # the 57-region model. The two smaller group cases above include actual solves.
 mkdir -p "$out/P3/Results" "$out/P3/Mesh/General/"{Meshes/DAT,BCs/BCs_DAT} "$out/P3/Material/Data/Others/Composite"
@@ -157,6 +137,3 @@ cp -R BESLE_ROOT/Mesh/General/BCs/BCs_Obj "$out/P3/Mesh/General/BCs/"
 python3 tests/solver/check_cases.py "$out"
 python3 tests/solver/check_constraints.py "$out"
 python3 tests/solver/check_inputs.py "$out" "$mpi" "$bin/BESLE$suffix"
-if [[ "$suffix" == .exe ]]; then
-  python3 tests/solver/check_launcher.py "$out"
-fi

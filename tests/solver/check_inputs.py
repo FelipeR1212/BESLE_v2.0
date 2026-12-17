@@ -13,6 +13,13 @@ def settings(text):
     return set(re.findall(r"\b([A-Z][A-Z_0-9]*)\s*=", body))
 
 
+def native_path(path):
+    # MSYS2 Python uses /d/... whereas MS-MPI and MinGW use D:/...
+    if sys.platform.startswith(("cygwin", "msys")):
+        return subprocess.check_output(["cygpath", "-am", str(path)], text=True).strip()
+    return str(path)
+
+
 def check_records(root):
     keys = settings(Path("BESLE_ROOT/BESLE.nml").read_text())
     if len(keys) != 29:
@@ -72,7 +79,7 @@ def test(root, mpi, solver):
         if "COMPLETED!" in log or "STEP :" in log or any((directory / "Results").iterdir()):
             raise ValueError(f"{name}: work started after input failure")
         if path:
-            full = str(directory / path).replace(chr(92), "/")
+            full = native_path(directory / path).replace(chr(92), "/")
             if full.lower() not in log.replace(chr(92), "/").lower():
                 raise ValueError(f"{name}: expected absolute path {full}\n{log[-1500:]}")
         failures[name] = {"exit": code, "expected": expected, "path": path}
@@ -90,6 +97,11 @@ def test(root, mpi, solver):
         (directory / "BESLE.log").write_text(log, encoding="utf-8")
         return result.returncode, log
 
+    reject("modes", "transient and quasi_static cannot both be 1", "transient=1, quasi_static=1")
+    reject("face", "box_face_3 needs", "box_face_3=0,1,0,2,0,0")
+    reject("groups", "fileplace_BCs is required", "bc_groups=2")
+    reject("materials", "material_coefficients_database is required", "n_materials=2")
+    reject("integration", "int_type must be", "int_type=3")
     reject("missing", "Cannot open BESLE.nml", no_config=True, path="BESLE.nml")
     reject("explicit", "Cannot open BESLE_CONFIG_FILE",
            env={"BESLE_CONFIG_FILE": "missing file.nml"}, path="missing file.nml")
@@ -154,7 +166,7 @@ def test(root, mpi, solver):
     record = re.sub(r"(?i)MPI_PROCESSES\s*=\s*2", "MPI_PROCESSES=4", record)
     cfg = directory / "saved settings.nml"
     cfg.write_text(record)
-    code, log = run(directory, 2, {"BESLE_CONFIG_FILE": str(cfg)})
+    code, log = run(directory, 2, {"BESLE_CONFIG_FILE": native_path(cfg)})
     if code or "Warning: BESLE.nml requests 4" not in log:
         raise ValueError(f"Failed to replay saved namelist\n{log[-1500:]}")
     if (directory / "Results/Results.vtk").read_bytes() != (root / "static/Results/Results.vtk").read_bytes():

@@ -26,9 +26,19 @@ primera instalación o para verificar posteriormente que BESLE y Microsoft MPI
 funcionan. El lanzador nunca inicia automáticamente el caso predeterminado de
 200 pasos.
 
-En cada repetición, los resultados y el registro anteriores se trasladan a una
-subcarpeta fechada dentro de `history`. La configuración realmente utilizada se
-guarda como `BESLE-used.nml`, lo cual permite reproducir y documentar cada caso.
+El lanzador conserva el archivo que usted editó en `BESLE-used.nml`. El
+solver escribe en `Results/run_parameters.txt` los 29 valores que aplicará,
+incluidos los que completó al leer un proyecto antiguo. También registra
+el compilador, la cantidad activa de procesos, la carpeta de salida, los
+pasos programados y la opción de OpenBLAS. La consola y `BESLE.log` muestran
+los parámetros. El registro se escribe al inicio. Compruebe que la ejecución
+terminó correctamente antes de usar los resultados.
+
+Al repetir la simulación, el lanzador guarda `Results`, `OOC`, el archivo
+de entrada usado y el registro anterior en una subcarpeta fechada de
+`history`. Si se cambia `fileplace_results`, cree previamente el directorio.
+El lanzador verifica allí los resultados y deja esa carpeta personalizada
+fuera del archivo automático. Guarde sus salidas antes de repetir el caso.
 
 Los proyectos se crean de forma predeterminada en
 `Documentos\BESLE\2.1.0\runs`; nunca se modifican los archivos instalados bajo
@@ -142,9 +152,11 @@ Con la compilación CMake, el ejecutable normalmente está en
 BESLE_CONFIG_FILE=/ruta/al/caso/BESLE.nml mpirun -np 2 ../build/bin/BESLE
 ```
 
-Si `BESLE_CONFIG_FILE` se define explícitamente, el archivo debe existir. Si no
-se define y `BESLE.nml` no está presente, BESLE conserva los valores históricos
-compilados para mantener compatibilidad con ejecuciones antiguas.
+La versión en desarrollo requiere el archivo de configuración. Si se define
+`BESLE_CONFIG_FILE`, se utiliza esa ruta. En su ausencia se busca `BESLE.nml`
+en la carpeta de trabajo. Si falta el archivo seleccionado, la ejecución
+devuelve un código de error. En una ejecución manual, cree antes las carpetas
+`OOC` y `Results` o el directorio de resultados que haya configurado.
 
 En Linux y en ejecuciones manuales, el número de procesos se elige antes de
 iniciar BESLE, mediante `mpirun -np N` o `mpiexec -n N`. Para un archivo con
@@ -262,8 +274,32 @@ La integración adaptativa casi singular para placas delgadas queda pendiente.
 escribirse con exponente `d`, por ejemplo `5.0d7`. No elimine la línea inicial
 `&BESLE_CONFIG` ni la barra `/` final.
 
-Los valores de referencia contienen más cifras que las mostradas usualmente.
-Esto es intencional: reproducen exactamente las conversiones numéricas de la
-implementación publicada. Para un estudio científico, conserve junto con cada
-resultado el archivo `BESLE-used.nml`, la versión del software y el número de
-procesos MPI.
+La precisión de la plantilla conserva las conversiones numéricas del caso
+publicado. Para repetir un experimento, guarde la malla, los coeficientes, las
+condiciones de contorno, la versión del programa, el registro y los dos
+archivos de configuración. Puede copiar el bloque de `run_parameters.txt` a
+un archivo `.nml` en la carpeta del caso. Las líneas que comienzan por `!`
+son comentarios. Si la corrida original se limitó con `BESLE_MAX_STEPS=1`,
+repita el mismo límite para ejecutar solo el primer paso. Conserve también la
+selección de OpenBLAS. El valor `automatic` permite que la biblioteca elija
+según el procesador.
+
+## Diagnóstico de errores
+
+- Si aparece `BESLE CONFIGURATION ERROR`, revise el nombre del parámetro o
+  la ruta indicada. El proceso 0 verifica los datos de la malla, los índices,
+  el reparto por regiones y los coeficientes de cada material utilizado.
+- Para los grupos se comprueban el tamaño, los elementos, los tipos y las
+  filas de carga necesarias para los pasos programados. Un elemento repetido
+  entre grupos crea una asignación ambigua y se rechaza.
+- Si aparece `MUMPS ERROR`, localice `INFOG(1)` y `INFOG(2)` en el registro.
+  Con `-10` revise las restricciones que impiden el movimiento rígido. Con
+  `-13` revise la RAM disponible. Empiece con dos procesos y aumente la
+  cantidad solo si el equipo tiene suficiente memoria. Un mensaje
+  `COMPLETED!` de una etapa anterior no confirma que se resolvió el sistema.
+
+En el archivo VTK, cada componente de `Disp` conserva el desplazamiento
+impuesto en los vértices compartidos. El programa promedia los componentes
+libres dentro de cada región. Los puntos se muestran en la posición deformada.
+Con la escala de salida predeterminada, reste `Disp` de `POINTS` para seleccionar
+una cara de la geometría original.

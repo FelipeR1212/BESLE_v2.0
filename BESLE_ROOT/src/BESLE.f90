@@ -116,6 +116,8 @@ PROGRAM Main
 
     END IF
 
+    ! Keep workers at the same assembly boundary as the legacy runtime.
+    CALL MPI_Barrier(MPI_COMM_WORLD,mpierr)
     DO step=1,Steps
 
         IF (me.EQ.0) THEN

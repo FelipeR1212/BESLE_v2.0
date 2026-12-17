@@ -288,6 +288,7 @@ jobs:
           }
 
       - name: Install package on clean runtime
+        id: clean_setup
         shell: pwsh
         run: |
           $installer = Resolve-Path "dist\BESLE-2.1.1-Windows-x64-Setup.exe"
@@ -361,12 +362,6 @@ jobs:
           "BESLE_TEST_INSTALL_DIR=$installDirectory" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           $executableHash = (Get-FileHash -LiteralPath (Join-Path $installDirectory "BESLE.exe") -Algorithm SHA256).Hash
           "BESLE_INSTALLED_EXE_HASH=$executableHash" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-
-      - name: Verify the installed payload and run corrected cases
-        shell: pwsh
-        run: |
-          python tests/solver/check_installed.py
-          if ($LASTEXITCODE -ne 0) { throw "Installed case validation failed." }
 
       - name: Create installed project without running the default case
         shell: pwsh
@@ -907,7 +902,15 @@ jobs:
           $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
           exit 0
 
+      - name: Verify the installed payload and run corrected cases
+        if: always() && steps.clean_setup.outcome == 'success'
+        shell: pwsh
+        run: |
+          python tests/solver/check_installed.py
+          if ($LASTEXITCODE -ne 0) { throw "Installed case validation failed." }
+
       - name: Uninstall BESLE and preserve user results
+        if: always() && steps.clean_setup.outcome == 'success'
         shell: pwsh
         run: |
           $uninstaller = Join-Path $env:BESLE_TEST_INSTALL_DIR "unins000.exe"

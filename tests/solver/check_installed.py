@@ -105,8 +105,9 @@ def check(app, temp):
     keys = settings((app / "BESLE.nml").read_text())
     if len(keys) != 29:
         raise ValueError("Expected 29 installed settings")
+    # Windows os.environ is case insensitive, but a plain dict copy is not.
+    system = Path(os.environ["SYSTEMROOT"]) / "System32"
     env = os.environ.copy()
-    system = Path(env["SystemRoot"]) / "System32"
     powershell = system / "WindowsPowerShell/v1.0"
     env["PATH"] = os.pathsep.join(map(str, (system, system.parent, system / "Wbem", powershell)))
     env.pop("OPENBLAS_CORETYPE", None)

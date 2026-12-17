@@ -77,6 +77,8 @@ if(BESLE_BUILD_MAIN)
         add_executable(solver-probe
             BESLE_ROOT/src/Global_variables.f90
             BESLE_ROOT/src/Global_functions.f90
+            BESLE_ROOT/src/BC_Module.f90
+            BESLE_ROOT/src/Input.f90
             BESLE_ROOT/src/Module_Solver.f90
             BESLE_ROOT/src/Response_S_S.f90
             tests/solver/probe.f90

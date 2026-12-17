@@ -14,11 +14,14 @@ if [[ -e "$out/static" || -e "$out/transient" ]]; then
 fi
 unset BESLE_CONFIG_FILE BESLE_MAX_STEPS
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python3 tests/solver/test_compare_vtk.py
 
 mkdir -p "$out/probe/OOC"
 (
   cd "$out/probe"
   "$mpi" -n 2 "$bin/solver-probe$suffix" normal | tee normal.log
+  test "$(grep -c 'WARNING: the volume computed' normal.log)" = 1
+  grep -q 'WARNING: the volume computed.*-1.6667E-01' normal.log
   if "$mpi" -n 2 "$bin/solver-probe$suffix" singular > singular.log 2>&1; then
     echo "The singular system returned success" >&2
     exit 1

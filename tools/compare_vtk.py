@@ -12,8 +12,9 @@ from pathlib import Path
 
 NUMBER = re.compile(
     r"(?<![A-Za-z0-9_.])"
-    r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][+-]?\d+)?"
-    r"(?![A-Za-z0-9_.])"
+    r"[+-]?(?:(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][+-]?\d+)?|nan|inf(?:inity)?)"
+    r"(?![A-Za-z0-9_.])",
+    re.IGNORECASE,
 )
 
 
@@ -101,6 +102,9 @@ def main() -> int:
     for relative in sorted(set(reference_files) & set(candidate_files)):
         expected = numbers(reference_files[relative])
         actual = numbers(candidate_files[relative])
+        if not expected or not actual:
+            structural_errors.append(f"{relative}: no numeric data")
+            continue
         if len(expected) != len(actual):
             structural_errors.append(
                 f"{relative}: numeric token count differs "
@@ -111,11 +115,8 @@ def main() -> int:
         report["tokens"] = int(report["tokens"]) + len(expected)
         for index, (left, right) in enumerate(zip(expected, actual)):
             if not (math.isfinite(left) and math.isfinite(right)):
-                if left != right:
-                    structural_errors.append(
-                        f"{relative}: non-finite value differs at token {index}"
-                    )
-                continue
+                structural_errors.append(f"{relative}: non-finite value at token {index}")
+                break
 
             absolute = abs(left - right)
             relative_scale = max(abs(left), args.atol)

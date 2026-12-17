@@ -156,3 +156,7 @@ cp -R BESLE_ROOT/Mesh/General/BCs/BCs_Obj "$out/P3/Mesh/General/BCs/"
 
 python3 tests/solver/check_cases.py "$out"
 python3 tests/solver/check_constraints.py "$out"
+python3 tests/solver/check_inputs.py "$out" "$mpi" "$bin/BESLE$suffix"
+if [[ "$suffix" == .exe ]]; then
+  python3 tests/solver/check_launcher.py "$out"
+fi

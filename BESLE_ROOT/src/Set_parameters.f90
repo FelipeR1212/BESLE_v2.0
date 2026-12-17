@@ -191,17 +191,15 @@ CONTAINS
         SUBROUTINE emit(dest)
             INTEGER, INTENT(IN) :: dest
             ! Comments keep the saved namelist readable by the Fortran parser.
-            WRITE(dest,'(A)',IOSTAT=ios) '! BESLE configuration loaded from: '//Full_path(config_file)
-            IF (ios.EQ.0) THEN
-                IF (dest.EQ.output_unit) THEN
-                    WRITE(dest,'(A,I0)',IOSTAT=ios) 'Active MPI processes: ',actual
-                ELSE
-                    WRITE(dest,'(A,I0)',IOSTAT=ios) '! Active MPI processes: ',actual
-                END IF
-            END IF
-            IF (ios.EQ.0) WRITE(dest,'(A,I0)',IOSTAT=ios) '! Steps scheduled: ',steps
-            IF (ios.EQ.0) WRITE(dest,'(A)',IOSTAT=ios) '! OPENBLAS_CORETYPE: '//TRIM(kernel)
-            IF (ios.EQ.0) WRITE(dest,'(A)',IOSTAT=ios) '! Compiler: '//compiler_version()
+            CHARACTER(:), ALLOCATABLE :: prefix
+            prefix = '! '
+            IF (dest.EQ.output_unit) prefix = ''
+            WRITE(dest,'(A)',IOSTAT=ios) prefix//'BESLE configuration loaded from: '//Full_path(config_file)
+            IF (ios.EQ.0) WRITE(dest,'(A,I0)',IOSTAT=ios) prefix//'Active MPI processes: ',actual
+            IF (ios.EQ.0) WRITE(dest,'(A)',IOSTAT=ios) prefix//'BESLE results directory: '//Full_path(fileplace_results)
+            IF (ios.EQ.0) WRITE(dest,'(A,I0)',IOSTAT=ios) prefix//'Steps scheduled: ',steps
+            IF (ios.EQ.0) WRITE(dest,'(A)',IOSTAT=ios) prefix//'OPENBLAS_CORETYPE: '//TRIM(kernel)
+            IF (ios.EQ.0) WRITE(dest,'(A)',IOSTAT=ios) prefix//'Compiler: '//compiler_version()
             IF (ios.EQ.0) WRITE(dest,NML=BESLE_CONFIG,IOSTAT=ios)
         END SUBROUTINE
     END SUBROUTINE

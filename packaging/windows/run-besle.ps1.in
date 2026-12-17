@@ -327,27 +327,53 @@ try {
         Write-Host "  $configPath"
         Write-Host "MPI processes: $mpiProcesses (one numerical thread per process)"
         Write-Host ""
-        & $mpiExecutable -n $mpiProcesses $executable 2>&1 | Tee-Object -FilePath $logPath
-        if ($LASTEXITCODE -ne 0) {
-            throw "BESLE exited with code $LASTEXITCODE. Check $logPath."
+        # Windows PowerShell 5.1 wraps native stderr in ErrorRecord objects.
+        # Keep both streams and wait for MPI's exit status, even on stderr.
+        $previousPreference = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = "Continue"
+            & $mpiExecutable -n $mpiProcesses $executable 2>&1 |
+                ForEach-Object { $_.ToString() } |
+                Tee-Object -FilePath $logPath -ErrorAction Stop
+            $mpiExitCode = $LASTEXITCODE
+        }
+        finally {
+            $ErrorActionPreference = $previousPreference
+        }
+        if ($mpiExitCode -ne 0) {
+            throw "MPI exited with code $mpiExitCode. Check $logPath."
+        }
+        if (Select-String -LiteralPath $logPath -Quiet -Pattern '^\s*(MUMPS ERROR|BESLE CONFIGURATION ERROR|BESLE ABORTED)') {
+            throw "The solver reported an error. Check $logPath."
         }
     }
     finally {
         Pop-Location
     }
 
-    # The legacy solver writes Results.vtk when time_steps = 1, and numbered
-    # files for longer runs. Also accept an edited results_file prefix.
-    $vtkFiles = @(Get-ChildItem -LiteralPath (Join-Path $runDirectory "Results") -Filter "*.vtk" -File)
+    # Read the directory resolved by the solver instead of parsing paths a
+    # second time in PowerShell. Only the project Results folder is archived.
+    $marker = "BESLE results directory: "
+    $line = Select-String -LiteralPath $logPath -SimpleMatch $marker | Select-Object -First 1
+    if (-not $line) {
+        throw "BESLE did not report its results directory. Check $logPath."
+    }
+    $resultsDirectory = $line.Line.Substring($line.Line.IndexOf($marker) + $marker.Length).Trim()
+    $recordPath = Join-Path $resultsDirectory "run_parameters.txt"
+    if (-not (Test-Path -LiteralPath $recordPath -PathType Leaf)) {
+        throw "The effective parameter record is missing. Check $logPath."
+    }
+    $vtkFiles = @(Get-ChildItem -LiteralPath $resultsDirectory -Filter "*.vtk" -File)
     if ($vtkFiles.Count -eq 0) {
-        throw "The run finished without generating VTK files."
+        throw "The run finished without generating VTK files. Check $logPath."
     }
 
     Write-Host ""
     Write-Host "Run completed successfully."
     Write-Host "Project:      $runDirectory"
     Write-Host "Parameters:    $configPath"
-    Write-Host "Results:    $(Join-Path $runDirectory 'Results')"
+    Write-Host "Results:    $resultsDirectory"
+    Write-Host "Effective settings: $recordPath"
     Write-Host "Log:      $logPath"
     Write-Host ""
     Write-Host "To change the simulation: open BESLE.nml, save it and run"
@@ -358,7 +384,7 @@ try {
 }
 catch {
     Write-Host ""
-    Write-Error $_
+    Write-Host "Run failed. $($_.Exception.Message)" -ForegroundColor Red
     Write-Host ""
     Wait-Besle
     exit 1

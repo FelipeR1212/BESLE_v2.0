@@ -15,26 +15,30 @@ def fields(tokens):
 
 
 def static_control(before, after):
-    # Only POINTS and Disp on the old clamped boundary can differ. Keep both
-    # original files intact. Check all other tokens including the six stresses,
-    # strains, topology and the displacements of every unconstrained vertex.
+    # Check all original tokens. Only the clamp may change physically. Allow
+    # at most 1e-18 m of rounding in free displacements and their coordinates,
+    # far below the 1e-9 absolute limit in the cross-platform comparison.
     a, b = [p.read_text().split() for p in (before, after)]
     x, old = fields(a)
     y, new = fields(b)
+    if len(x) != len(y):
+        raise ValueError("Changed VTK point count")
     changed = 0
+    worst = 0.
     for i, p in enumerate(x):
-        if abs(p[0]) > 1e-12:
-            continue
-        if any(new[i]) or any(abs(r - s) > 1e-15 for r, s in zip(p, y[i])):
-            raise ValueError(f"Incorrect position or displacement on the clamp at {i}")
-        if any(old[i]):
-            changed += 1
+        if abs(p[0]) <= 1e-12:
+            if any(new[i]) or any(abs(r - s) > 1e-15 for r, s in zip(p, y[i])):
+                raise ValueError(f"Incorrect position or displacement on the clamp at {i}")
+            if any(old[i]):
+                changed += 1
         for start in (a.index("POINTS") + 3, a.index("Disp") + 4):
             first = start + 3 * i
+            if abs(p[0]) > 1e-12:
+                worst = max(worst, *(abs(float(a[k]) - float(b[k])) for k in range(first, first + 3)))
             a[first:first+3] = b[first:first+3]
-    if a != b or not changed:
-        raise ValueError("Static output changed outside the clamp or missed the original defect")
-    print(f"PASS: static control, {changed} clamped samples corrected, all other tokens unchanged")
+    if a != b or not changed or worst > 1.e-18:
+        raise ValueError(f"Static control failed, corrected {changed}, free maximum {worst} m")
+    print(f"PASS: static control, {changed} corrected, free maximum {worst} m, all other tokens unchanged")
 
 
 def check(root):

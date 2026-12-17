@@ -1377,25 +1377,30 @@ SUBROUTINE connectivity_plot_disp(Field)
     DO i = 1,SIZE(nodes_conectivity,1)
         no = nodes_conectivity(i,1)
         count = nodes_conectivity(i,2)
+        ! Accumulate the free-component average in the original node order.
+        DO j = 1,3
+            value(j) = Field(no,j)
+            DO k = 1,count
+                node = nodes_conectivity(i,k+3)
+                value(j) = value(j)+Field(node,j)
+            END DO
+            value(j) = value(j)/(count+1)
+        END DO
         fixed = .FALSE.
-        value = 0.d0
         DO k = 0,count
             node = no
             IF (k.GT.0) node = nodes_conectivity(i,k+3)
             el = (node-1)/nnos_el+1
+            ! Unassigned interfaces have an all-zero BC row.
+            IF (BC_elem(el,1).EQ.0.d0) CYCLE
             DO j = 1,3
-                IF (fixed(j)) CYCLE
                 col = offset+6*MOD(node-1,nnos_el)+2*j
-                ! Unassigned interfaces have an all-zero BC row.
-                IF (BC_elem(el,1).NE.0.d0.AND.BC_elem(el,col).EQ.0.d0) THEN
+                IF (.NOT.fixed(j).AND.BC_elem(el,col).EQ.0.d0) THEN
                     fixed(j) = .TRUE.
                     value(j) = BC_elem(el,col+1)
-                ELSE
-                    value(j) = value(j)+Field(node,j)
                 END IF
             END DO
         END DO
-        WHERE (.NOT.fixed) value = value/(count+1)
         Field(no,:) = value
         DO k = 1,count
             Field(nodes_conectivity(i,k+3),:) = value

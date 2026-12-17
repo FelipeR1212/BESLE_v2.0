@@ -38,7 +38,11 @@ all: $(PROGRAMS) move
 recompile: move_back $(PROGRAMS) move2
 fix: $(PROGRAMS) move2
 
-BESLE: Global_variables.o Set_parameters.o Global_functions.o Input.o Failure_Analysis.o Discretization.o BC_Module.o Int_points.o Fourier_Coefficients.o DRM.o Comp_H_G.o Vectors_b.o General_Matrices.o General_Sparce_Vectors.o Module_Solver.o Response_D_T.o Response_S_S.o Homogenization.o Output.o
+Model_inputs.o Set_parameters.o: private OPTF += -fno-fast-math
+Model_inputs.o: Global_variables.o
+Set_parameters.o: Model_inputs.o
+
+BESLE: Global_variables.o Model_inputs.o Set_parameters.o Global_functions.o Input.o Failure_Analysis.o Discretization.o BC_Module.o Int_points.o Fourier_Coefficients.o DRM.o Comp_H_G.o Vectors_b.o General_Matrices.o General_Sparce_Vectors.o Module_Solver.o Response_D_T.o Response_S_S.o Homogenization.o Output.o
 
 # Building prog from prog.o; $^ (GNU extension) is
 %: %.o

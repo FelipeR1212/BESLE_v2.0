@@ -30,6 +30,7 @@ if(BESLE_BUILD_MAIN)
 
     set(BESLE_SOURCES
         BESLE_ROOT/src/Global_variables.f90
+        BESLE_ROOT/src/Model_inputs.f90
         BESLE_ROOT/src/Set_parameters.f90
         BESLE_ROOT/src/Global_functions.f90
         BESLE_ROOT/src/Input.f90
@@ -64,6 +65,9 @@ if(BESLE_BUILD_MAIN)
         BLAS::BLAS
     )
     if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+        # Preserve IEEE NaN and infinity checks in input validation only.
+        set_source_files_properties(BESLE_ROOT/src/Set_parameters.f90
+            BESLE_ROOT/src/Model_inputs.f90 PROPERTIES COMPILE_OPTIONS "-fno-fast-math")
         target_compile_options(BESLE PRIVATE
             -O3
             -ffast-math
@@ -77,6 +81,7 @@ if(BESLE_BUILD_MAIN)
         add_executable(solver-probe
             BESLE_ROOT/src/Global_variables.f90
             BESLE_ROOT/src/Global_functions.f90
+            BESLE_ROOT/src/Model_inputs.f90
             BESLE_ROOT/src/Set_parameters.f90
             BESLE_ROOT/src/Int_points.f90
             BESLE_ROOT/src/Failure_Analysis.f90

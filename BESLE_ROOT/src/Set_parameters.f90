@@ -9,7 +9,9 @@ MODULE Set_parameters
 
     USE Global_variables
     USE mpi
-    USE, INTRINSIC :: iso_fortran_env, ONLY: error_unit
+    USE, INTRINSIC :: iso_fortran_env, ONLY: error_unit, output_unit, compiler_version
+    USE, INTRINSIC :: ieee_arithmetic, ONLY: ieee_is_finite
+    USE Model_inputs, ONLY: Load_model, Full_path
 
     IMPLICIT NONE
 
@@ -19,122 +21,190 @@ MODULE Set_parameters
     ! Launcher setting only: MPI itself determines the actual communicator size.
     INTEGER :: mpi_processes = 2
 
+    NAMELIST /BESLE_CONFIG/ Mesh_file, fileplace_mesh, scale_size_1, &
+        Material_coefficients_file, fileplace_material, scale_prop_mat, &
+        n_Materials, Material_coefficients_database, Int_type, &
+        Transient, Time_steps, Dt, density, Quasi_static, Static_steps, &
+        load_profile, omega, phase, BC_groups, fileplace_BCs, &
+        box_face_1, box_face_2, box_face_3, box_face_4, box_face_5, box_face_6, &
+        Results_file, fileplace_results, mpi_processes
+
 CONTAINS
 
-    SUBROUTINE Setup(me)
-
+    SUBROUTINE Setup(me,run_steps)
         INTEGER, INTENT(IN) :: me
+        INTEGER, OPTIONAL, INTENT(OUT) :: run_steps
         INTEGER, PARAMETER :: root = 0
-        INTEGER, PARAMETER :: config_unit = 97
-        INTEGER :: mpierr, config_status, config_loaded
-        INTEGER :: io_status, actual_processes
-        LOGICAL :: config_exists, config_required
-        CHARACTER(LEN=1024) :: config_file
-        CHARACTER(LEN=1024) :: config_message
-        CHARACTER(LEN=1024) :: io_message
-
-        NAMELIST /BESLE_CONFIG/ Mesh_file, fileplace_mesh, scale_size_1, &
-            Material_coefficients_file, fileplace_material, scale_prop_mat, &
-            n_Materials, Material_coefficients_database, Int_type, &
-            Transient, Time_steps, Dt, density, Quasi_static, Static_steps, &
-            load_profile, omega, phase, BC_groups, fileplace_BCs, &
-            box_face_1, box_face_2, box_face_3, box_face_4, box_face_5, box_face_6, &
-            Results_file, fileplace_results, mpi_processes
+        INTEGER :: mpierr, status, actual, steps
+        CHARACTER(1024) :: config_file
+        CHARACTER(8192) :: message
 
         CALL Set_default_parameters
-
-        config_status = 0
-        config_loaded = 0
-        config_required = .FALSE.
-        config_file = 'BESLE.nml'
-        config_message = ''
-        io_message = ''
-
+        CALL MPI_COMM_SIZE(MPI_COMM_WORLD,actual,mpierr)
         IF (me.EQ.root) THEN
-            CALL Resolve_config_file(config_file,config_required,config_status, &
-                config_message)
-
-            IF (config_status.EQ.0) THEN
-                INQUIRE(FILE=TRIM(config_file),EXIST=config_exists, &
-                    IOSTAT=io_status,IOMSG=io_message)
-
-                IF (io_status.NE.0) THEN
-                    config_status = 10
-                    config_message = 'Could not inspect the configuration: '// &
-                        TRIM(io_message)
-                ELSEIF (config_exists) THEN
-                    OPEN(UNIT=config_unit,FILE=TRIM(config_file),STATUS='OLD', &
-                        ACTION='READ',IOSTAT=io_status,IOMSG=io_message)
-
-                    IF (io_status.NE.0) THEN
-                        config_status = 11
-                        config_message = 'Could not open the configuration: '// &
-                            TRIM(io_message)
-                    ELSE
-                        READ(config_unit,NML=BESLE_CONFIG,IOSTAT=io_status, &
-                            IOMSG=io_message)
-                        ! The old default is transient. If both switches are on,
-                        ! distinguish an omitted transient (P3) from an explicit 1.
-                        ! Let Fortran handle comments, case and repeated assignments.
-                        IF (io_status.EQ.0.AND.Quasi_static.EQ.1.AND.Transient.EQ.1) THEN
-                            REWIND(config_unit,IOSTAT=io_status,IOMSG=io_message)
-                            IF (io_status.EQ.0) THEN
-                                Transient = 0
-                                READ(config_unit,NML=BESLE_CONFIG,IOSTAT=io_status,IOMSG=io_message)
-                            END IF
-                        END IF
-                        CLOSE(config_unit)
-
-                        IF (io_status.NE.0) THEN
-                            config_status = 12
-                            config_message = 'BESLE.nml contains an invalid value: '// &
-                                TRIM(io_message)
-                        ELSE
-                            config_loaded = 1
-                            CALL Normalize_paths
-                            CALL Validate_parameters(config_status,config_message)
-                        END IF
-                    END IF
-                ELSEIF (config_required) THEN
-                    config_status = 14
-                    config_message = 'BESLE_CONFIG_FILE does not exist: '//TRIM(config_file)
-                END IF
+            IF (actual.LT.2) THEN
+                status = 33
+                message = 'At least 2 active MPI processes are required. Run mpiexec -n 2 or higher.'
+            ELSE
+                CALL Read_configuration(config_file,status,message)
+                IF (status.EQ.0) CALL Normalize_run(steps,status,message)
+                IF (status.EQ.0) CALL Load_model(steps,status,message)
+                IF (status.EQ.0) CALL Record_parameters(config_file,actual,steps,status,message)
             END IF
-        END IF
-
-        CALL MPI_BCAST(config_status,1,MPI_INTEGER,root,MPI_COMM_WORLD,mpierr)
-
-        IF (config_status.NE.0) THEN
-            IF (me.EQ.root) THEN
-                WRITE(error_unit,'(A)') 'BESLE CONFIGURATION ERROR: '// &
-                    TRIM(config_message)
+            ! Flush the diagnosis before workers receive permission to abort.
+            IF (status.NE.0) THEN
+                WRITE(error_unit,'(A)') 'BESLE CONFIGURATION ERROR: '//TRIM(message)
                 FLUSH(error_unit)
             END IF
-            CALL MPI_ABORT(MPI_COMM_WORLD,config_status,mpierr)
+        END IF
+
+        CALL MPI_BCAST(status,1,MPI_INTEGER,root,MPI_COMM_WORLD,mpierr)
+        IF (status.NE.0) THEN
+            CALL MPI_ABORT(MPI_COMM_WORLD,status,mpierr)
             RETURN
         END IF
-
         CALL Broadcast_parameters(root,mpierr)
-
-        IF (me.EQ.root) THEN
-            CALL MPI_COMM_SIZE(MPI_COMM_WORLD,actual_processes,mpierr)
-            WRITE(*,'(A,I0)') 'Active MPI processes: ',actual_processes
-            IF (actual_processes.NE.mpi_processes) THEN
-                WRITE(*,'(A,I0,A)') 'Warning: BESLE.nml requests ',mpi_processes, &
-                    ' processes; the mpiexec/mpirun count is used.'
-            END IF
-            IF (BC_groups.GT.0) THEN
-                WRITE(*,'(A)') 'NOTE: bc_groups > 0. Element groups override all box_face settings.'
-            END IF
-            IF (config_loaded.EQ.1) THEN
-                WRITE(*,'(A)') 'BESLE configuration loaded from: '//TRIM(config_file)
-            ELSE
-                WRITE(*,'(A)') 'BESLE.nml was not found; using legacy defaults.'
-            END IF
-        END IF
-
+        CALL MPI_BCAST(steps,1,MPI_INTEGER,root,MPI_COMM_WORLD,mpierr)
+        IF (PRESENT(run_steps)) run_steps = steps
     END SUBROUTINE Setup
 
+    SUBROUTINE Read_configuration(config_file,status,message)
+        CHARACTER(*), INTENT(OUT) :: config_file, message
+        INTEGER, INTENT(OUT) :: status
+        INTEGER :: unit, ios, pos
+        CHARACTER(1024) :: detail
+        CHARACTER(*), PARAMETER :: unknown = 'Cannot match namelist object name '
+        LOGICAL :: explicit_path
+
+        CALL Resolve_config_file(config_file,explicit_path,status,message)
+        IF (status.NE.0) RETURN
+        OPEN(NEWUNIT=unit,FILE=TRIM(config_file),STATUS='OLD',ACTION='READ',IOSTAT=ios)
+        IF (ios.NE.0) THEN
+            status = 14
+            IF (explicit_path) THEN
+                message = 'Cannot open BESLE_CONFIG_FILE: '//Full_path(config_file)
+            ELSE
+                message = 'Cannot open BESLE.nml: '//Full_path(config_file)
+            END IF
+            RETURN
+        END IF
+        READ(unit,NML=BESLE_CONFIG,IOSTAT=ios,IOMSG=detail)
+        ! An omitted transient must not conflict with an explicit quasi_static=1.
+        ! Read again with a zero default to distinguish omission from an explicit 1.
+        IF (ios.EQ.0.AND.Quasi_static.EQ.1.AND.Transient.EQ.1) THEN
+            REWIND(unit,IOSTAT=ios,IOMSG=detail)
+            IF (ios.EQ.0) THEN
+                Transient = 0
+                READ(unit,NML=BESLE_CONFIG,IOSTAT=ios,IOMSG=detail)
+            END IF
+        END IF
+        CLOSE(unit)
+        IF (ios.NE.0) THEN
+            status = 12
+            pos = INDEX(detail,unknown)
+            IF (pos.GT.0) THEN
+                message = 'Unknown BESLE_CONFIG parameter "'//TRIM(ADJUSTL(detail(pos+LEN(unknown):)))// &
+                    '" in '//Full_path(config_file)
+            ELSE
+                message = 'Invalid BESLE_CONFIG in '//Full_path(config_file)//'. '//TRIM(detail)
+            END IF
+            RETURN
+        END IF
+        CALL Normalize_paths
+        CALL Validate_parameters(status,message)
+    END SUBROUTINE
+
+    SUBROUTINE Normalize_run(steps,status,message)
+        INTEGER, INTENT(OUT) :: steps, status
+        CHARACTER(*), INTENT(OUT) :: message
+        INTEGER :: ios, cap
+        CHARACTER(32) :: raw
+
+        status = 0
+        message = ''
+        IF (Transient.EQ.0.AND.Quasi_static.EQ.0) THEN
+            Quasi_static = 1
+            WRITE(*,'(A)') 'NOTE: Transient=0 and Quasi_static=0 -> static analysis (Quasi_static=1)'
+        END IF
+        IF (Transient.EQ.1) THEN
+            Static_steps = 0
+            steps = Time_steps
+        ELSE
+            Time_steps = 0
+            IF (Static_steps.LT.1) THEN
+                Static_steps = 1
+                WRITE(*,'(A)') 'NOTE: Static_steps < 1 -> Static_steps = 1'
+            END IF
+            steps = Static_steps
+        END IF
+        ! Keep the original duration and file numbering in a limited run.
+        CALL GET_ENVIRONMENT_VARIABLE('BESLE_MAX_STEPS',raw,STATUS=ios)
+        IF (ios.EQ.1.OR.(ios.EQ.0.AND.LEN_TRIM(raw).EQ.0)) RETURN
+        cap = 0
+        IF (ios.EQ.0.AND.VERIFY(TRIM(ADJUSTL(raw)),'0123456789').EQ.0) THEN
+            READ(raw,*,IOSTAT=ios) cap
+        END IF
+        IF (ios.NE.0.OR.cap.LT.1) THEN
+            status = 43
+            message = 'BESLE_MAX_STEPS must be a positive integer.'
+            RETURN
+        END IF
+        steps = MIN(steps,cap)
+    END SUBROUTINE
+
+    SUBROUTINE Record_parameters(config_file,actual,steps,status,message)
+        CHARACTER(*), INTENT(IN) :: config_file
+        INTEGER, INTENT(IN) :: actual, steps
+        INTEGER, INTENT(OUT) :: status
+        CHARACTER(*), INTENT(OUT) :: message
+        CHARACTER(:), ALLOCATABLE :: path
+        CHARACTER(128) :: kernel
+        INTEGER :: unit, ios, close_status
+
+        status = 44
+        path = TRIM(fileplace_results)//'run_parameters.txt'
+        message = 'Cannot save effective parameters: '//Full_path(path)
+        IF (Full_path(config_file).EQ.Full_path(path)) RETURN
+        CALL GET_ENVIRONMENT_VARIABLE('OPENBLAS_CORETYPE',kernel,STATUS=ios)
+        IF (ios.NE.0.OR.kernel.EQ.'') kernel = 'automatic'
+        OPEN(NEWUNIT=unit,FILE=path,STATUS='REPLACE',ACTION='WRITE',DELIM='QUOTE',IOSTAT=ios)
+        IF (ios.NE.0) RETURN
+        CALL emit(unit)
+        CLOSE(unit,IOSTAT=close_status)
+        IF (ios.NE.0.OR.close_status.NE.0) RETURN
+
+        IF (actual.NE.mpi_processes) THEN
+            WRITE(*,'(A,I0,A)') 'Warning: BESLE.nml requests ',mpi_processes, &
+                ' processes. Using the active MPI process count.'
+        END IF
+        IF (BC_groups.GT.0) WRITE(*,'(A)') 'NOTE: bc_groups > 0. Element groups override all box_face settings.'
+        CALL emit(output_unit)
+        FLUSH(output_unit)
+        IF (ios.NE.0) THEN
+            message = 'Cannot print effective parameters.'
+            RETURN
+        END IF
+        status = 0
+        message = ''
+
+    CONTAINS
+        SUBROUTINE emit(dest)
+            INTEGER, INTENT(IN) :: dest
+            ! Comments keep the saved namelist readable by the Fortran parser.
+            WRITE(dest,'(A)',IOSTAT=ios) '! BESLE configuration loaded from: '//Full_path(config_file)
+            IF (ios.EQ.0) THEN
+                IF (dest.EQ.output_unit) THEN
+                    WRITE(dest,'(A,I0)',IOSTAT=ios) 'Active MPI processes: ',actual
+                ELSE
+                    WRITE(dest,'(A,I0)',IOSTAT=ios) '! Active MPI processes: ',actual
+                END IF
+            END IF
+            IF (ios.EQ.0) WRITE(dest,'(A,I0)',IOSTAT=ios) '! Steps scheduled: ',steps
+            IF (ios.EQ.0) WRITE(dest,'(A)',IOSTAT=ios) '! OPENBLAS_CORETYPE: '//TRIM(kernel)
+            IF (ios.EQ.0) WRITE(dest,'(A)',IOSTAT=ios) '! Compiler: '//compiler_version()
+            IF (ios.EQ.0) WRITE(dest,NML=BESLE_CONFIG,IOSTAT=ios)
+        END SUBROUTINE
+    END SUBROUTINE
 
     SUBROUTINE Set_default_parameters
 
@@ -180,7 +250,7 @@ CONTAINS
     SUBROUTINE Resolve_config_file(config_file,config_required,config_status, &
         config_message)
 
-        CHARACTER(LEN=*), INTENT(INOUT) :: config_file
+        CHARACTER(LEN=*), INTENT(OUT) :: config_file
         LOGICAL, INTENT(OUT) :: config_required
         INTEGER, INTENT(OUT) :: config_status
         CHARACTER(LEN=*), INTENT(OUT) :: config_message
@@ -244,7 +314,19 @@ CONTAINS
         config_status = 0
         config_message = ''
 
-        IF (mpi_processes.LT.2) THEN
+        IF (LEN_TRIM(fileplace_mesh).EQ.LEN(fileplace_mesh).OR. &
+            LEN_TRIM(fileplace_material).EQ.LEN(fileplace_material).OR. &
+            LEN_TRIM(fileplace_results).EQ.LEN(fileplace_results).OR. &
+            (BC_groups.GT.0.AND.LEN_TRIM(fileplace_BCs).EQ.LEN(fileplace_BCs))) THEN
+            config_status = 45
+            config_message = 'Directory names must fit within 300 characters including the final separator.'
+        ELSEIF (.NOT.ALL(ieee_is_finite([scale_size_1,scale_prop_mat,omega,phase]))) THEN
+            config_status = 46
+            config_message = 'Scale factors, omega and phase must be finite.'
+        ELSEIF (Transient.EQ.1.AND..NOT.ALL(ieee_is_finite([Dt,density]))) THEN
+            config_status = 47
+            config_message = 'dt and density must be finite for transient analysis.'
+        ELSEIF (mpi_processes.LT.2) THEN
             config_status = 33
             config_message = 'mpi_processes must be an integer of at least 2.'
         ELSEIF (LEN_TRIM(Mesh_file).EQ.0) THEN
@@ -330,7 +412,10 @@ CONTAINS
 
             IF (config_status.NE.0.OR.face(2).EQ.-1.d0) RETURN
             flags = face(2:6:2)
-            IF (ANY(flags.NE.0.d0.AND.flags.NE.1.d0)) THEN
+            IF (.NOT.ALL(ieee_is_finite(face))) THEN
+                config_status = 41
+                WRITE(config_message,'(A,I0,A)') 'box_face_',id,' needs finite values.'
+            ELSEIF (ANY(flags.NE.0.d0.AND.flags.NE.1.d0)) THEN
                 config_status = 41
                 WRITE(config_message,'(A,I0,A)') 'box_face_',id, &
                     ' needs 0 or 1 in positions 2, 4 and 6, or -1 in position 2 to disable it.'

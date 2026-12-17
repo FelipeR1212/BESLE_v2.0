@@ -1365,112 +1365,42 @@ SUBROUTINE connectivity_plot(Field)
 END SUBROUTINE connectivity_plot
 !===============================================================================!
 SUBROUTINE connectivity_plot_disp(Field)
+    REAL(8), INTENT(INOUT) :: Field(:,:)
+    INTEGER :: i, k, j, no, node, el, count, offset, col
+    REAL(8) :: value(3)
+    LOGICAL :: fixed(3)
 
-	INTEGER :: i, no, nob, cont, j, el, dof, k
-	REAL(8), ALLOCATABLE :: Field(:,:), field_no(:)
-	REAL(8) :: Type_cond, val_cond, field_dof
-
-	dof = 3;
-
-	ALLOCATE(field_no(SIZE(Field,2)))
-
-	DO i=1,SIZE(nodes_conectivity,1)
-
-		el = nodes_conectivity(i,3) 
-
-		no = nodes_conectivity(i,1)
-
-		field_no = Field(no,:)
-
-		cont = nodes_conectivity(i,2)
-		
-		IF (el .NE. 0) THEN ! displacement is imposed at any dof of "el"
-
-			DO j=1,dof
-
-				IF (nreg.EQ.1) THEN
-
-					Type_cond = INT(BC_elem(el,2*j))
-					val_cond = BC_elem(el,2*j+1)
-
-				ELSE
-
-					Type_cond = INT(BC_elem(el,2*j+2))
-					val_cond = BC_elem(el,2*j+3)
-
-				END IF
-
-
-				IF (Type_cond.EQ.0) THEN ! average is not necessary
-
-					Field(no,j) = val_cond;
-					
-					DO k=1,cont
-
-						nob = nodes_conectivity(i,k+3)
-
-						Field(nob,j) = val_cond; 
-						
-					END DO
-
-				ELSE ! average is necessary
-
-					field_dof = Field(no,j)
-					DO k = 1,cont
-
-						nob = nodes_conectivity(i,k+3)		
-
-						field_dof = field_dof + Field(nob,j)
-
-					END DO
-
-					field_dof = field_dof/(cont+1)
-
-					Field(no,j) = field_dof
-
-					DO k = 1,cont
-
-						nob = nodes_conectivity(i,k+3)
-
-						Field(nob,j) = field_dof
-
-					END DO
-
-				END IF
-
-
-			END DO
-
-
-		ELSEIF(el .EQ. 0) THEN 
-
-			DO j = 1,cont
-
-				nob = nodes_conectivity(i,j+3)		
-
-				field_no = field_no + Field(nob,:)
-
-			END DO
-
-			field_no = field_no/(cont+1)
-
-			Field(no,:) = field_no
-
-			DO j = 1,cont
-
-				nob = nodes_conectivity(i,j+3)
-
-				Field(nob,:) = field_no
-
-			END DO
-
-		END IF
-
-	END DO
-
-	DEALLOCATE(field_no)
-
-
+    ! One geometric vertex can touch several discontinuous triangles. Each
+    ! displacement component can be constrained by a different triangle.
+    ! A traction-only neighbour must never erase an imposed displacement.
+    offset = MERGE(0,2,nreg.EQ.1)
+    DO i = 1,SIZE(nodes_conectivity,1)
+        no = nodes_conectivity(i,1)
+        count = nodes_conectivity(i,2)
+        fixed = .FALSE.
+        value = 0.d0
+        DO k = 0,count
+            node = no
+            IF (k.GT.0) node = nodes_conectivity(i,k+3)
+            el = (node-1)/nnos_el+1
+            DO j = 1,3
+                IF (fixed(j)) CYCLE
+                col = offset+6*MOD(node-1,nnos_el)+2*j
+                ! Unassigned interfaces have an all-zero BC row.
+                IF (BC_elem(el,1).NE.0.d0.AND.BC_elem(el,col).EQ.0.d0) THEN
+                    fixed(j) = .TRUE.
+                    value(j) = BC_elem(el,col+1)
+                ELSE
+                    value(j) = value(j)+Field(node,j)
+                END IF
+            END DO
+        END DO
+        WHERE (.NOT.fixed) value = value/(count+1)
+        Field(no,:) = value
+        DO k = 1,count
+            Field(nodes_conectivity(i,k+3),:) = value
+        END DO
+    END DO
 END SUBROUTINE connectivity_plot_disp
 !===============================================================================!
 SUBROUTINE Check_Size(nt)
@@ -1587,22 +1517,5 @@ SUBROUTINE Check_Size(nt)
 	END IF
 
 END SUBROUTINE Check_Size
-!===============================================================================!
-SUBROUTINE Check_Size_nt(nt)
-
-	INTEGER:: nt 
-
-	
-		IF (nt .EQ. 1) THEN
-			WRITE(*,*) ""
-			WRITE(*,*) "                ***** MORE THAN ONE THREAD IS REQUIRED ***** "
-			WRITE(*,*) ""
-			
-			call exit(123)
-
-		END IF
-
-
-END SUBROUTINE Check_Size_nt
 !===============================================================================!
 END MODULE Global_functions

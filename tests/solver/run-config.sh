@@ -63,7 +63,11 @@ if [[ -n "${BESLE_BASELINE_BIN:-}" ]]; then
       test "$(grep -c 'STEP :' BESLE.log)" = 1
     )
     echo "Checking pre-extension results on this host: $name"
-    compare_results "baseline/$name" "$name"
+    if [[ "$name" == static ]]; then
+      python3 tests/solver/check_constraints.py "$out/baseline/static/Results/Results.vtk" "$out/static/Results/Results.vtk"
+    else
+      compare_results "baseline/$name" "$name"
+    fi
   done
 fi
 
@@ -135,7 +139,7 @@ reject_config integration 'int_type=3' 'int_type must be'
 
 # Use the unmodified General inputs. Stop at the boundary-condition stage of
 # the 57-region model. The two smaller group cases above include actual solves.
-mkdir -p "$out/P3/Mesh/General/"{Meshes/DAT,BCs/BCs_DAT} "$out/P3/Material/Data/Others/Composite"
+mkdir -p "$out/P3/Results" "$out/P3/Mesh/General/"{Meshes/DAT,BCs/BCs_DAT} "$out/P3/Material/Data/Others/Composite"
 cp "$fixtures/P3.nml" "$out/P3/BESLE.nml"
 cp BESLE_ROOT/Material/Data/Others/Composite/*.dat "$out/P3/Material/Data/Others/Composite/"
 cp BESLE_ROOT/Mesh/General/General.nml "$out/P3/Mesh/General/"
@@ -151,3 +155,4 @@ cp -R BESLE_ROOT/Mesh/General/BCs/BCs_Obj "$out/P3/Mesh/General/BCs/"
 )
 
 python3 tests/solver/check_cases.py "$out"
+python3 tests/solver/check_constraints.py "$out"

@@ -56,7 +56,7 @@ contains
         use Global_variables, only: Transient, Quasi_static, Static_steps, BC_groups, &
             fileplace_BCs, n_Materials, Material_coefficients_database, nreg, Mat_reg, ELEM, BCs
         use Int_points, only: Integration_Points
-        use Input, only: Read_data
+        use Input, only: Prepare_geometry
         use Discretization, only: Subregions_Interfaces, Discretization_Matrices
         use BC_Module, only: BC_Ninterfaces_matrices
         real(8) :: elapsed
@@ -68,7 +68,7 @@ contains
         if (n_Materials /= 57 .or. Material_coefficients_database /= 'Composite') error stop 'Wrong materials'
         call Integration_Points(rank,elapsed)
         if (rank == 0) then
-            call Read_data(elapsed,1)
+            call Prepare_geometry(elapsed)
             if (nreg /= 57 .or. size(ELEM,1) /= 8640) error stop 'Wrong mesh'
             if (count(Mat_reg(:,2)==0) /= 5 .or. count(Mat_reg(:,2)==1) /= 52) error stop 'Wrong material map'
         end if

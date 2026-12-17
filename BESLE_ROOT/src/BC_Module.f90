@@ -28,8 +28,6 @@ SUBROUTINE BC_Ninterfaces_matrices(ts1,Steps)
     INTEGER, ALLOCATABLE :: Vector(:)
 
     INTEGER :: n, m
-	CHARACTER(LEN=20)::num_str
-	CHARACTER(LEN=100)::f_name
     
     CALL SYSTEM_CLOCK(t0, rate) ! Initializates the time counter
     WRITE (*,*) '----------------------------------------------------------------------------'
@@ -254,38 +252,7 @@ SUBROUTINE BC_Ninterfaces_matrices(ts1,Steps)
 
             nelem = SIZE(ELEM,1)
 
-			ALLOCATE(BCs(BC_groups))
-
-			DO i = 1,BC_groups
-			    
-				WRITE(num_str,"(I10)") i
-				f_name = "BCs_"//TRIM(ADJUSTL(num_str))//".dat"
-		
-				OPEN(1,file=trim(fileplace_BCs)//trim(f_name),STATUS='OLD')
-				
-					READ (1,'(1I10)') BCs(i)%nel  ! Number of elements
-					
-					m = BCs(i)%nel
-					ALLOCATE(BCs(i)%el(m))
-					DO j = 1,m
-						READ (1,'(1I10)') BCs(i)%el(j)
-					END DO	
-					
-					READ (1,'(3I10)') BCs(i)%type_bc ! Type of BCs 
-					
-					ALLOCATE(BCs(i)%bc(Steps,3))
-
-					DO j = 1,Steps
-
-						READ (1,'(3F27.15)') BCs(i)%bc(j,:)
-						
-					END DO
-
-				CLOSE(1)
-
-			END DO
-			
-			nelem = SIZE(ELEM,1)
+            ! Group data were checked and loaded on rank zero during Setup.
             ALLOCATE(BC_elem(nelem,21))
             BC_elem=0.d0
 
@@ -387,38 +354,7 @@ SUBROUTINE BC_Ninterfaces_matrices(ts1,Steps)
 
 			nelem = SIZE(ELEM,1)
 
-			ALLOCATE(BCs(BC_groups))
-
-			DO i = 1,BC_groups
-			    
-				WRITE(num_str,"(I10)") i
-				f_name = "BCs_"//TRIM(ADJUSTL(num_str))//".dat"
-		
-				OPEN(1,file=trim(fileplace_BCs)//trim(f_name),STATUS='OLD')
-				
-				READ (1,*) BCs(i)%nel  ! Number of elements
-					
-				m = BCs(i)%nel
-				ALLOCATE(BCs(i)%el(m))
-				DO j = 1,m
-					READ (1,*) BCs(i)%el(j)
-				END DO	
-					
-				READ (1,*) BCs(i)%type_bc ! Type of BCs   
-					
-				ALLOCATE(BCs(i)%bc(Steps,3))
-
-				DO j = 1,Steps
-
-					READ (1,*) BCs(i)%bc(j,:)
-						
-				END DO
-
-				CLOSE(1)
-	
-			END DO
-
-			nelem = SIZE(ELEM,1)
+            ! Group data were checked and loaded on rank zero during Setup.
             ALLOCATE(BC_elem(nelem,19))
             BC_elem=0.d0
 

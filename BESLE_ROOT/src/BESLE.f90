@@ -49,10 +49,7 @@ PROGRAM Main
     REAL(8) :: ts0, ts1, ts2, ts3, ts4, ts5, ts6, ts7, ts8, ts9, ts10, ts11
     REAL(8) :: ts12a, ts12b, ts13, ts14, tts
     REAL(8) :: t=0
-    INTEGER :: r=1, Steps=1, step, root=0
-    INTEGER :: max_steps, env_status
-    CHARACTER(LEN=32) :: max_steps_text
-
+    INTEGER :: Steps=1, step, root=0
     ts0 = 0.d0; ts1 = 0.d0; ts2 = 0.d0; ts3 = 0.d0; ts4 = 0.d0
     ts5 = 0.d0; ts6 = 0.d0; ts7 = 0.d0; ts8 = 0.d0; ts9 = 0.d0
     ts10 = 0.d0; ts11 = 0.d0; ts12a = 0.d0; ts12b = 0.d0
@@ -70,38 +67,15 @@ PROGRAM Main
         CALL start_greet        
     END IF
 
-	CALL Check_Size_nt(nt)
-
-	CALL Setup(me)
-
-	! FIX: an elastostatic analysis needs Quasi_static=1. With Transient=0 and
-	! Quasi_static=0 the load vector {b} was never assembled (zero solution) and
-	! with Static_steps=0 no step was solved. Default to one static step.
-	IF ((Transient.EQ.0).AND.(Quasi_static.EQ.0)) THEN
-		Quasi_static = 1
-		IF (me.EQ.0) WRITE(*,*) ' NOTE: Transient=0 and Quasi_static=0 -> static analysis (Quasi_static=1)'
-	END IF
-
-    ! Output_data_par uses both step counters to name VTK files. Ignore the
-    ! runtime template's 200 transient steps when running a static case.
-    IF (Transient.EQ.0) Time_steps = 0
-    IF (Transient.EQ.1) Static_steps = 0
-	IF ((Quasi_static.EQ.1).AND.(Static_steps.LT.1)) THEN
-		Static_steps = 1
-		IF (me.EQ.0) WRITE(*,*) ' NOTE: Static_steps < 1 -> Static_steps = 1'
-	END IF
-	IF ((Transient.EQ.1).AND.(Time_steps.LT.1)) THEN
-		IF (me.EQ.0) WRITE(*,*) ' ERROR: Transient=1 requires Time_steps >= 1'
-		CALL MPI_ABORT(MPI_COMM_WORLD,1,mpierr)
-	END IF
+    CALL Setup(me,Steps)
 
     !0. Matrices of integration points
     CALL Integration_Points(me,ts0)
 
     IF (me.EQ.0) THEN
         
-        !1. Reading data from the file
-        CALL Read_data(ts1,r)			
+        !1. Scale the validated mesh and check its orientation
+        CALL Prepare_geometry(ts1)
 
     END IF
 	    
@@ -120,23 +94,9 @@ PROGRAM Main
 
         END IF 
 
-		Steps = 1 ! Default
         IF (Transient.EQ.1) THEN
             t = 0.d0
-			T_t = Dt*Time_steps
-            Steps = Time_steps
-        END IF
-
-        IF (Quasi_static.EQ.1)THEN
-            Steps = Static_steps
-        END IF
-
-        ! Optional validation override. Normal scientific runs are unchanged when
-        ! BESLE_MAX_STEPS is not defined.
-        CALL GET_ENVIRONMENT_VARIABLE('BESLE_MAX_STEPS',max_steps_text,STATUS=env_status)
-        IF (env_status.EQ.0) THEN
-            READ(max_steps_text,*,IOSTAT=env_status) max_steps
-            IF ((env_status.EQ.0).AND.(max_steps.GT.0)) Steps = MIN(Steps,max_steps)
+            T_t = Dt*Time_steps
         END IF
 
         !4. Matrices of Boundary Conditions and Non_interfaces
@@ -155,8 +115,6 @@ PROGRAM Main
 		tts = tts + ts0 + ts1 + ts2 + ts3 + ts4 + ts5 + ts6
 
     END IF
-
-    CALL MPI_Bcast(Steps,1,MPI_INTEGER,root,MPI_COMM_WORLD,mpierr)
 
     DO step=1,Steps
 

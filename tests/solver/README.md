@@ -33,3 +33,55 @@ The optional probe is separate from the installed program. Evidence goes to
 
 These checks do not establish performance, capacity above 16,000 degrees
 of freedom, the response of a spherical cavity, or installer acceptance.
+
+## Configuration checks for the Windows 2.1.1 development branch
+
+The inputs in [config](config) include the Windows examples by René Quispe
+Rodriguez, with shorter case names and normalized line endings. P1 and P2
+share the same Model.dat and Iso_nu03.dat. The script sets up each case in
+its own directory. The tests use the solver binaries directly. Installer
+and launcher acceptance are separate.
+
+| Case | Check |
+|---|---|
+| legacy, transient | Run one step with the original 18-key file and the new 29-key template. Compare complete VTK files. |
+| half | Halve X traction in the template and rerun without rebuilding. Twice the displacement field must agree with the full-load field within relative L2 of 1e-8. |
+| P1A | Roller supports on the three minimum faces. Mean end displacements of 5, -1.5 and -1.5 micrometres. Mean axial stress of 100 MPa. |
+| P1B | Add a Z roller on the opposite face. Target displacements of 4.55, -1.95 and 0 micrometres. Mean stresses of 100 MPa in X and 30 MPa in Z. |
+| P2A, P2B | Fixed X-min face. Check equality of complete static results, including the fallback with only transient disabled. Compare displacement with the transient control below. |
+| shear | Use all six faces, 16 subdivisions and an added Z-min roller to suppress rigid translation. Check mean xy stress and tensor strain against 80.76923 MPa and 0.0005 within 1%. |
+| groups1, groups2 | Apply 50 then 100 MPa with two groups and a database. The mean loaded displacement must double. The single-region final value must match P2A. The second problem uses two bonded cubes with different materials. |
+| invalid | Reject conflicting modes, invalid face types, missing group or database paths and unsupported subdivisions with nonzero exit codes and specific diagnostics. |
+
+Displacements are sampled at all VTK entries on the relevant undeformed
+face, including coincident entries. Recover coordinates by subtracting
+displacement at unit plotting scale. Stresses and strains are averaged over
+all output entries. P1 uses 2% relative tolerances. For zero targets, the
+absolute tolerances are 2% of the case's target axial displacement and 2 MPa.
+Cross-platform comparisons use the original tolerances above for every VTK
+file from a solved case.
+
+### P2 reference under review
+
+The supplied mean of 4.926 micrometres has a 0.5% tolerance. Keep its
+pass/fail flag and relative error in measurements.json. A mismatch produces
+a workflow warning. A successful workflow alone does not certify this target.
+The observed maximum rounds to 4.926 micrometres and the observed mean to
+4.855 micrometres. The independent regression check uses the mean and
+maximum from a separate build of 2.1.0-rc1 (`4a17320`). The previous
+one-step method is reproduced with dt = 1e-6 s and density = 1e-12 kg/m³,
+chosen for this test because the original values were unspecified.
+
+For the same comparison locally, set `BESLE_REFERENCE_BIN` to the absolute
+path of the compiled 2.1.0-rc1 solver. Otherwise the local check uses the
+current solver for the transient control, and reports that choice.
+
+### Eight-rank P3 input check
+
+Build BESLE-General and run it on the unchanged General.nml and OBJ files.
+The probe calls the production reader, MPI broadcast, integration-point setup,
+mesh and material-map readers, interface detection, discretization and
+boundary-condition assembly. It checks 57 regions, 8,640 triangles, two
+groups and 50 rows of loads per group. It stops before building H and G.
+The two small group cases exercise the solve. The full 50-step P3 solution
+and eight-rank MUMPS capacity remain unverified.

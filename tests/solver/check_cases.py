@@ -41,6 +41,16 @@ def expect(actual, expected, rel, zero_limit=0.0):
 
 def check(root):
     results = {}
+    initial, half = [field((root / case / "Results/Results_1.vtk").read_text().split(), "Disp", 3)
+                     for case in ("transient", "half")]
+    if len(initial) != len(half):
+        raise ValueError("Point count changed after editing the load")
+    norm = math.sqrt(math.fsum(v*v for u in initial for v in u))
+    delta = math.sqrt(math.fsum((2*b-a)**2 for x, y in zip(initial, half) for a, b in zip(x, y)))
+    if norm == 0 or delta > 1e-8 * norm:
+        raise ValueError("Halving the load did not halve the displacement field")
+    results["half"] = {"relative_error_doubled_displacement": delta / norm}
+    print("PASS: half-load displacement relative error", delta / norm)
     control = measure(root / "P2control/Results/Results.vtk")
     results["P2control"] = control
     for case in ("P1A", "P1B", "P2A", "P2B", "shear"):

@@ -125,7 +125,7 @@ jobs:
           path: evidence
       - name: Compare complete VTK output for each solved case
         run: |
-          for case in static transient legacy P1A P1B P2A P2B P2control shear groups1 groups2; do
+          for case in static transient legacy half P1A P1B P2A P2B P2control shear groups1 groups2; do
             echo "Comparing $case"
             python3 tools/compare_vtk.py "evidence/solver-linux/$case/Results" \
               "evidence/solver-windows/$case/Results" \

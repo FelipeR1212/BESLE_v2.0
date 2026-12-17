@@ -16,6 +16,16 @@ cp "$fixtures/legacy.nml" "$out/legacy/BESLE.nml"
 )
 compare_results legacy transient
 
+# Edit the load only, then rerun the same solver without recompilation.
+mkdir -p "$out/half/"{OOC,Results}
+cp -R "$out/transient/Mesh" "$out/transient/Material" "$out/half/"
+sed 's/1[.]0000000000000000d8/5.0000000000000000d7/' BESLE_ROOT/BESLE.nml > "$out/half/BESLE.nml"
+(
+  cd "$out/half"
+  BESLE_MAX_STEPS=1 "$mpi" -n 2 "$bin/BESLE$suffix" > BESLE.log
+  test "$(grep -c 'STEP :' BESLE.log)" = 1
+)
+
 for name in P1A P1B P2A P2B; do
   dir="$out/$name"
   mkdir -p "$dir/"{Mesh/Custom,Material/Data/Isotropic,OOC,Results}

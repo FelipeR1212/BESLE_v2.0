@@ -12,6 +12,8 @@
 - Use the selected material database even for a single region. Update the
   single-region group load vector at each increment using the actual element
   count. Copy only the 19 defined entries for each single-region element.
+- During multiregion interface detection, only rank 0 forms array sections of
+  the mesh. Supply valid buffers for unused MPI arguments on worker ranks.
 
 ### Solver corrections
 

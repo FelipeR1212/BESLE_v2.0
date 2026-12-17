@@ -375,11 +375,8 @@ SUBROUTINE Subregions_Interfaces(nt,me,time)
         CALL MPI_Bcast(scounts,nt,MPI_INTEGER,root,MPI_COMM_WORLD,mpierr)
         CALL MPI_Bcast(displs,nt,MPI_INTEGER,root,MPI_COMM_WORLD,mpierr)
         ALLOCATE(regv(scounts(me+1)),facev(scounts(me+1)))    
-        CALL MPI_SCATTERV(ELEM_reg(:,2),scounts,displs,MPI_INTEGER,regv, & 
-                                 scounts(me+1),MPI_INTEGER,0,MPI_COMM_WORLD,mpierr)
-        
-        CALL MPI_SCATTERV(ELEM(:,4),scounts,displs,MPI_INTEGER,facev, & 
-                                 scounts(me+1),MPI_INTEGER,0,MPI_COMM_WORLD,mpierr)
+        CALL Scatter_column(ELEM_reg,2,regv)
+        CALL Scatter_column(ELEM,4,facev)
         ! Sending points to all processors ---------------------------------------
         
         CALL MPI_Bcast(nelem_global,1,MPI_INTEGER,root,MPI_COMM_WORLD,mpierr)
@@ -393,13 +390,10 @@ SUBROUTINE Subregions_Interfaces(nt,me,time)
         ! Sending group of elements to each processor -----------------------------
             
         ALLOCATE(no12v(scounts(me+1)),no22v(scounts(me+1)),no32v(scounts(me+1)))    
-        CALL MPI_SCATTERV(ELEM(:,1),scounts,displs,MPI_INTEGER,no12v,scounts(me+1),& 
-                                           MPI_INTEGER,0,MPI_COMM_WORLD,mpierr)
-        CALL MPI_SCATTERV(ELEM(:,2),scounts,displs,MPI_INTEGER,no22v,scounts(me+1),& 
-                                            MPI_INTEGER,0,MPI_COMM_WORLD,mpierr)
-        CALL MPI_SCATTERV(ELEM(:,3),scounts,displs,MPI_INTEGER,no32v,scounts(me+1),& 
-                                            MPI_INTEGER,0,MPI_COMM_WORLD,mpierr)
-       
+        CALL Scatter_column(ELEM,1,no12v)
+        CALL Scatter_column(ELEM,2,no22v)
+        CALL Scatter_column(ELEM,3,no32v)
+
         ALLOCATE(Interfaces_aux(nelem_global,7))
         Interfaces_aux = 0
         !========================================================================
@@ -554,6 +548,9 @@ SUBROUTINE Subregions_Interfaces(nt,me,time)
 			
             ALLOCATE(Interfaces_aux3(size_int))
             Interfaces_aux3 = 0
+        ELSE
+            ! MPI ignores the receive buffer on non-root ranks.
+            ALLOCATE(Interfaces_aux3(1))
         END IF
 
         ! Send interfaces to me=0
@@ -737,6 +734,25 @@ SUBROUTINE Subregions_Interfaces(nt,me,time)
     END IF
     CALL MPI_Bcast(time,1,MPI_DOUBLE_PRECISION,root,MPI_COMM_WORLD,mpierr)
     !---------------------------------------------------------------------------------
+
+CONTAINS
+    SUBROUTINE Scatter_column(table,column,local_values)
+        ! Only rank zero owns the mesh. Passing an unallocated allocatable
+        ! dummy is valid, forming a section of it on workers is not.
+        INTEGER, ALLOCATABLE, INTENT(IN) :: table(:,:)
+        INTEGER, INTENT(IN) :: column
+        INTEGER, INTENT(OUT) :: local_values(:)
+        INTEGER :: unused(1)
+
+        IF (me.EQ.root) THEN
+            CALL MPI_SCATTERV(table(:,column),scounts,displs,MPI_INTEGER,local_values, &
+                              SIZE(local_values),MPI_INTEGER,root,MPI_COMM_WORLD,mpierr)
+        ELSE
+            unused = 0
+            CALL MPI_SCATTERV(unused,scounts,displs,MPI_INTEGER,local_values, &
+                              SIZE(local_values),MPI_INTEGER,root,MPI_COMM_WORLD,mpierr)
+        END IF
+    END SUBROUTINE Scatter_column
 
 END SUBROUTINE Subregions_Interfaces
 !===============================================================================!

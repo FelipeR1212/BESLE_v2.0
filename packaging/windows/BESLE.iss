@@ -1,16 +1,16 @@
 #define MyAppName "BESLE"
-#define MyAppVersion "2.1.0"
+#define MyAppVersion "2.1.1"
 #define MyAppPublisher "BESLE contributors"
 #define MyAppLauncher "run-besle.cmd"
 
 [Setup]
-AppId={{7D2A7DC5-1CD5-4A25-8C1B-87D31E2F7B10}
+AppId={{4DBF269E-6E68-44B6-9374-EBD28FCA4485}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
-AppVerName={#MyAppName} {#MyAppVersion}
+AppVerName={#MyAppName} {#MyAppVersion} (test build)
 AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\BESLE\{#MyAppVersion}
-DefaultGroupName=BESLE
+DefaultGroupName=BESLE {#MyAppVersion}
 DisableProgramGroupPage=yes
 LicenseFile=..\..\LICENSE
 OutputDir=..\..\dist
@@ -39,9 +39,23 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "stage\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\BESLE"; Filename: "{app}\{#MyAppLauncher}"
-Name: "{autodesktop}\BESLE"; Filename: "{app}\{#MyAppLauncher}"; Tasks: desktopicon
+Name: "{group}\BESLE {#MyAppVersion}"; Filename: "{app}\{#MyAppLauncher}"
+Name: "{autodesktop}\BESLE {#MyAppVersion}"; Filename: "{app}\{#MyAppLauncher}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\redist\msmpisetup.exe"; Parameters: "-unattend"; StatusMsg: "Installing Microsoft MPI..."; Flags: waituntilterminated runhidden; Check: not FileExists(ExpandConstant('{autopf}\Microsoft MPI\Bin\mpiexec.exe'))
 Filename: "{app}\{#MyAppLauncher}"; Description: "Launch BESLE"; Flags: postinstall nowait skipifsilent unchecked
+
+[Code]
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  VersionText: AnsiString;
+begin
+  Result := '';
+  if FileExists(ExpandConstant('{app}\BESLE.exe')) then
+  begin
+    if not LoadStringFromFile(ExpandConstant('{app}\VERSION'), VersionText) or
+       (Pos('BESLE for Windows {#MyAppVersion} (test build)', String(VersionText)) <> 1) then
+      Result := 'Another BESLE version is installed here. Please choose a different folder.';
+  end;
+end;

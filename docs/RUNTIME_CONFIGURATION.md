@@ -13,7 +13,7 @@ Para usarlos se necesita una compilación de esta rama.
 ## Uso en Windows
 
 1. Abra BESLE desde el acceso directo.
-2. Elija `2. Omitir la prueba y crear la carpeta de simulación`.
+2. Elija `2. Skip the test and create the simulation folder`.
 3. Entre a la carpeta del proyecto indicada por el lanzador. En este punto no
    se ha ejecutado ningún cálculo ni se han generado archivos VTK.
 4. Abra directamente `BESLE.nml` con el Bloc de notas o con otro editor de
@@ -41,7 +41,7 @@ El lanzador verifica allí los resultados y deja esa carpeta personalizada
 fuera del archivo automático. Guarde sus salidas antes de repetir el caso.
 
 Los proyectos se crean de forma predeterminada en
-`Documentos\BESLE\2.1.0\runs`; nunca se modifican los archivos instalados bajo
+`Documentos\BESLE\2.1.1\runs`. Los archivos instalados se conservan bajo
 `Program Files`.
 
 ### Cantidad de procesos MPI

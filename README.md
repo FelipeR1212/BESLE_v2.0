@@ -138,15 +138,16 @@ at the University of Campinas funded by the Sao Paulo Research Foundation FAPESP
 
 ## Experimental portable build
 
-Native Linux and Windows portability is being developed on
-`feature/windows-portability`; runtime-editable simulation configuration is
-being developed independently on `feature/runtime-configuration`. The legacy
+The `feature/windows-2.1.1` branch combines the BESLE 2.0.1 solver fixes
+with the native Windows port and its editable input files. The unsigned
+2.1.1 installer is a test build. It has its own installation directory,
+Start menu shortcut and project root. The legacy
 Ubuntu Makefile remains available. See the
 [configuration guide](docs/RUNTIME_CONFIGURATION.md),
 [Windows development notes](docs/WINDOWS.md), and the
 [validation plan](docs/PORTABILITY_VALIDATION.md).
 
-The runtime-configuration branch also provides editable `Material.nml`,
+The Windows build also provides editable `Material.nml`,
 `General.nml`, and `Polycrystal.nml` files with one `.cmd` runner in each
 corresponding project folder. Users can customize these auxiliary generators
 without rebuilding their Fortran, C, or C++ sources.

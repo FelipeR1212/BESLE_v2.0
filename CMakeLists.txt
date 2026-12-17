@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(BESLE VERSION 2.1.0 LANGUAGES C CXX Fortran)
+project(BESLE VERSION 2.1.1 LANGUAGES C CXX Fortran)
 
 include(CTest)
 include(FetchContent)
@@ -327,13 +327,27 @@ install(FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
     "${CMAKE_CURRENT_SOURCE_DIR}/README.md"
     "${CMAKE_CURRENT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
-    "${CMAKE_CURRENT_SOURCE_DIR}/BESLE_ROOT/VERSION"
     "${CMAKE_CURRENT_SOURCE_DIR}/BESLE_ROOT/BESLE.nml"
     DESTINATION "."
 )
 
+install(FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/docs/WINDOWS.md"
+    "${CMAKE_CURRENT_SOURCE_DIR}/docs/RUNTIME_CONFIGURATION.md"
+    "${CMAKE_CURRENT_SOURCE_DIR}/docs/PORTABILITY_VALIDATION.md"
+    DESTINATION "docs"
+)
+
+if(NOT WIN32)
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/BESLE_ROOT/VERSION" DESTINATION ".")
+endif()
+
 if(WIN32)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/packaging")
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/packaging/VERSION"
+        "BESLE for Windows ${PROJECT_VERSION} (test build)\n"
+        "Includes BESLE 2.0.1 solver fixes\n")
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/packaging/VERSION" DESTINATION ".")
     configure_file(
         "${CMAKE_CURRENT_SOURCE_DIR}/packaging/windows/run-besle.ps1.in"
         "${CMAKE_CURRENT_BINARY_DIR}/packaging/run-besle.ps1"

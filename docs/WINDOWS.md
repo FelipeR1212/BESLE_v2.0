@@ -1,7 +1,8 @@
 # Windows support (development branch)
 
-This branch adds a native 64-bit Windows build without changing the mathematical
-model or the input and VTK file formats.
+This branch packages the 2.0.1 solver corrections and the extended namelist
+in BESLE for Windows 2.1.1. See the [configuration guide](RUNTIME_CONFIGURATION.md)
+for input examples and compatibility with earlier projects.
 
 ## Current status
 
@@ -115,7 +116,12 @@ Provide disk space in the project for out-of-core data.
 ## Installer behavior
 
 The unsigned installer is built automatically after the native build succeeds.
-It installs BESLE under Program Files and creates an optional desktop shortcut.
+The test build uses a separate application ID, a versioned Start menu entry
+and an optional desktop shortcut. Keep the default `Program Files\BESLE\2.1.1`
+directory. Existing 2.1.0 project shortcuts still launch the earlier version.
+To try existing inputs, create a new project and copy the input data and
+namelists. Keep the newly generated CMD files. The installed `VERSION` and
+`BUNDLED-FILES.sha256` files identify the build and its payload.
 If Microsoft MPI is missing, the verified Microsoft redistributable is installed
 silently.
 
@@ -130,7 +136,7 @@ Existing user projects are preserved rather than having their comments rewritten
 The launcher deliberately offers only two choices: an optional one-step test to
 verify the installation, or creating a simulation folder without running any
 calculation. In both cases BESLE creates a separate project under
-`Documents\BESLE\2.1.0\runs`, including its editable `BESLE.nml` and the
+`Documents\BESLE\2.1.1\runs`, including its editable `BESLE.nml` and the
 `run-this-simulation.cmd` execution helper. The create-only choice does not
 start MPI and does not generate a log, used-configuration copy, or VTK result.
 Editing `BESLE.nml` directly and launching

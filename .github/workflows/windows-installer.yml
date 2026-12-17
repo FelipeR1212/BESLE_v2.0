@@ -5,6 +5,7 @@ on:
     branches:
       - feature/windows-portability
       - feature/runtime-configuration
+      - feature/windows-2.1.1
   workflow_dispatch:
 
 permissions:
@@ -97,6 +98,7 @@ jobs:
         run: |
           rm -rf packaging/windows/stage dist packaging-tests
           cmake --install build --prefix packaging/windows/stage
+          printf 'Git commit %s\n' "$GITHUB_SHA" >> packaging/windows/stage/VERSION
           mkdir -p packaging/windows/stage/redist packaging-tests
           runner_temp="$(cygpath -u "$RUNNER_TEMP")"
           cp "$runner_temp/msmpisetup.exe" packaging/windows/stage/redist/msmpisetup.exe
@@ -140,11 +142,9 @@ jobs:
           cp "${runtime_dlls[@]}" packaging/windows/stage/
           bash tools/stage_msys2_licenses.sh packaging/windows/stage
 
-          sha256sum \
-            packaging/windows/stage/*.exe \
-            packaging/windows/stage/*.dll \
-            packaging/windows/stage/redist/msmpisetup.exe \
-            > packaging/windows/stage/BUNDLED-FILES.sha256
+          cd packaging/windows/stage
+          find . -type f ! -name BUNDLED-FILES.sha256 -print0 |
+            LC_ALL=C sort -z | xargs -0 sha256sum > BUNDLED-FILES.sha256
 
       - name: Verify staged folder creation without running BESLE
         shell: pwsh
@@ -236,7 +236,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             throw "Inno Setup failed with exit code $LASTEXITCODE"
           }
-          $installer = "dist\BESLE-2.1.0-Windows-x64-Setup.exe"
+          $installer = "dist\BESLE-2.1.1-Windows-x64-Setup.exe"
           if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) {
             throw "The expected installer was not generated."
           }
@@ -258,21 +258,36 @@ jobs:
       - name: Install package on clean runtime
         shell: pwsh
         run: |
-          $installer = Resolve-Path "dist\BESLE-2.1.0-Windows-x64-Setup.exe"
-          $installDirectory = Join-Path $env:RUNNER_TEMP "besle-clean-install"
+          $installer = Resolve-Path "dist\BESLE-2.1.1-Windows-x64-Setup.exe"
+          $installDirectory = Join-Path $env:ProgramFiles "BESLE\2.1.1"
+          if (Test-Path -LiteralPath $installDirectory) {
+            throw "The clean installation target already exists."
+          }
           $arguments = @(
             "/VERYSILENT",
             "/SUPPRESSMSGBOXES",
-            "/NORESTART",
-            "/DIR=$installDirectory"
+            "/NORESTART"
           )
           $process = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru
           if ($process.ExitCode -notin @(0, 3010)) {
             throw "BESLE installation failed with exit code $($process.ExitCode)"
           }
 
-          $uninstallKey = "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{7D2A7DC5-1CD5-4A25-8C1B-87D31E2F7B10}_is1"
+          $uninstallKey = "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{4DBF269E-6E68-44B6-9374-EBD28FCA4485}_is1"
           $registration = Get-ItemProperty -LiteralPath $uninstallKey
+          if ($registration.DisplayVersion -ne "2.1.1") {
+            throw "Wrong BESLE version in the uninstall registry."
+          }
+          $shortcut = Join-Path ([Environment]::GetFolderPath("CommonPrograms")) "BESLE 2.1.1\BESLE 2.1.1.lnk"
+          if (-not (Test-Path -LiteralPath $shortcut -PathType Leaf)) {
+            throw "No versioned Start menu shortcut."
+          }
+          $target = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).TargetPath
+          if ($target -ne (Join-Path $installDirectory "run-besle.cmd")) {
+            throw "The Start menu shortcut does not target this installation."
+          }
+          "BESLE_TEST_SHORTCUT=$shortcut" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "BESLE_TEST_KEY=$uninstallKey" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           if ($registration.'Inno Setup: Language' -ne "english") {
             throw "The installed/uninstaller language is not English."
           }
@@ -306,6 +321,12 @@ jobs:
           "BESLE_TEST_INSTALL_DIR=$installDirectory" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           $executableHash = (Get-FileHash -LiteralPath (Join-Path $installDirectory "BESLE.exe") -Algorithm SHA256).Hash
           "BESLE_INSTALLED_EXE_HASH=$executableHash" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Verify the installed payload and run corrected cases
+        shell: pwsh
+        run: |
+          python tests/solver/check_installed.py
+          if ($LASTEXITCODE -ne 0) { throw "Installed case validation failed." }
 
       - name: Create installed project without running the default case
         shell: pwsh
@@ -636,6 +657,9 @@ jobs:
             throw "BESLE-used.nml does not match the configuration used for the rerun."
           }
 
+          if ($oldVtk.Count -ne 1 -or $newVtk.Count -ne 200) {
+            throw "Expected a one-step check followed by 200 configured steps."
+          }
           $evidenceRoot = Join-Path $env:GITHUB_WORKSPACE "packaging-tests\runtime-edit"
           New-Item -ItemType Directory -Path $evidenceRoot -Force | Out-Null
           Copy-Item -LiteralPath $config -Destination (Join-Path $evidenceRoot "BESLE.nml")
@@ -830,6 +854,9 @@ jobs:
                 @($globalErrors | Where-Object { $_.Groups[1].Value -ne '-13' }).Count -gt 0) {
               throw "The eight-rank probe failed for a reason other than MUMPS allocation error -13."
             }
+            if ($logText.Substring($globalErrors[0].Index) -match 'COMPLETED!|TOTAL PROCESSING TIME') {
+              throw "The failed solve printed a completion message after the MUMPS error."
+            }
             $record.status = "resource_limited_not_validated"
             $record.mumps_error = -13
             $record.explanation = "MUMPS could not allocate workspace on this Windows runner. Eight-process simulation is not certified; no fallback or solver change was applied."
@@ -852,6 +879,9 @@ jobs:
           $process = Start-Process -FilePath $uninstaller -ArgumentList $uninstallArguments -Wait -PassThru
           if ($process.ExitCode -ne 0) {
             throw "BESLE removal failed with exit code $($process.ExitCode)"
+          }
+          if ((Test-Path -LiteralPath $env:BESLE_TEST_KEY) -or (Test-Path -LiteralPath $env:BESLE_TEST_SHORTCUT)) {
+            throw "The uninstall entry or shortcut remained after removal."
           }
           if (Test-Path -LiteralPath $env:BESLE_TEST_INSTALL_DIR) {
             throw "The BESLE installation directory remained after uninstall."
@@ -880,10 +910,10 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path dist -Force | Out-Null
-          $installer = "dist\BESLE-2.1.0-Windows-x64-Setup.exe"
+          $installer = "dist\BESLE-2.1.1-Windows-x64-Setup.exe"
           if (Test-Path -LiteralPath $installer -PathType Leaf) {
             $hash = (Get-FileHash -Path $installer -Algorithm SHA256).Hash.ToLowerInvariant()
-            "$hash *BESLE-2.1.0-Windows-x64-Setup.exe" | Set-Content -Path "dist\BESLE-2.1.0-Windows-x64-Setup.exe.sha256" -Encoding ascii
+            "$hash *BESLE-2.1.1-Windows-x64-Setup.exe" | Set-Content -Path "dist\BESLE-2.1.1-Windows-x64-Setup.exe.sha256" -Encoding ascii
           }
 
           $record = @(
@@ -902,16 +932,18 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: besle-2.1.0-windows-x64
+          name: besle-2.1.1-windows-x64
           path: |
-            dist/BESLE-2.1.0-Windows-x64-Setup.exe
-            dist/BESLE-2.1.0-Windows-x64-Setup.exe.sha256
+            dist/BESLE-2.1.1-Windows-x64-Setup.exe
+            dist/BESLE-2.1.1-Windows-x64-Setup.exe.sha256
             dist/environment-windows-installer.txt
             packaged-windows.json
             runtime-dependencies.txt
             packaging/windows/stage/BUNDLED-FILES.sha256
             packaging/windows/stage/third-party-licenses/
-            packaging-tests/installed-results/**/*.vtk
+            packaging-tests/installed-results/
+            packaging-tests/corrected/
+            packaging/windows/stage/VERSION
             packaging-tests/installed-BESLE.log
             packaging-tests/runtime-edit/
             packaging-tests/auxiliary-runtime/

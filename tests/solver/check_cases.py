@@ -51,6 +51,10 @@ def check(root):
         raise ValueError("Halving the load did not halve the displacement field")
     results["half"] = {"relative_error_doubled_displacement": delta / norm}
     print("PASS: half-load displacement relative error", delta / norm)
+    check_configured(root, results)
+
+
+def check_configured(root, results):
     control = measure(root / "P2control/Results/Results.vtk")
     results["P2control"] = control
     for case in ("P1A", "P1B", "P2A", "P2B", "shear"):

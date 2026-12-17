@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 
 from check_cases import measure
 from check_static import field
-from group_cases import cube
+from group_cases import build, cube
 
 HERE = Path(__file__).resolve().parent
 REF = HERE / "reference"
@@ -22,6 +22,7 @@ CASES = ("static_tension", "static_tension_disp", "static_shear", "cavity_tensio
          "static_shear_supported")
 FACES = ("P1A", "P1B", "P2A", "P2B")
 BIG = "transient_17280"
+RAMP = "groups_50"
 
 
 def bar(path):
@@ -52,7 +53,23 @@ def inputs(folder, case, ranks):
     mesh = folder / "Mesh/Tests"
     mesh.mkdir(exist_ok=True)
     material = folder / "Material/Data/Isotropic"
-    if case in FACES:
+    if case == RAMP:
+        # This is an independent two-region regression with the General
+        # load history. It is deliberately distinct from the 57-region P3.
+        tiny = folder.parent / "ramp_source"
+        build(tiny, 2)
+        for n in (1, 2):
+            f = tiny / f"Groups/BCs_{n}.dat"
+            header = f.read_text().splitlines()[:-2]
+            with f.open("w") as dst:
+                print(*header, sep="\n", file=dst)
+                for i in range(1, 51):
+                    a = 0 if n == 1 else 100.0*(i/50.0)
+                    print(f"{a:27.15f}{0:27.15f}{a:27.15f}", file=dst)
+        shutil.copytree(tiny, folder, dirs_exist_ok=True)
+        config = (folder / "BESLE.nml").read_text().replace(
+            "static_steps = 2", f"mpi_processes = {ranks}\n    static_steps = 50")
+    elif case in FACES:
         (folder / "Mesh/Custom").mkdir(exist_ok=True)
         shutil.copyfile(HERE / "config/Model.dat", folder / "Mesh/Custom/Model.dat")
         shutil.copyfile(HERE / "config/Iso_nu03.dat", material / "Iso_nu03.dat")
@@ -73,8 +90,9 @@ def inputs(folder, case, ranks):
 def metrics(case, folder, ranks, installed):
     log = (folder / "BESLE.log").read_text(encoding="utf-16" if installed else "utf-8", errors="replace")
     record = (folder / "Results/run_parameters.txt").read_text()
-    files = sorted((folder / "Results").glob("*.vtk"))
-    count = 3 if case == "transient3" else 1
+    files = sorted((folder / "Results").glob("*.vtk"),
+                   key=lambda p: int(p.stem.partition("_")[2] or 0))
+    count = 3 if case == "transient3" else 50 if case == RAMP else 1
     if (f"Active MPI processes: {ranks}" not in record or "TOTAL PROCESSING TIME" not in log or
             len(files) != count or "Message truncated" in log or "MUMPS ERROR" in log or
             [int(i) for i in re.findall(r"STEP :\s*(\d+)", log)] != list(range(1, count+1))):
@@ -94,6 +112,12 @@ def metrics(case, folder, ranks, installed):
         if not 0 < norm < math.inf:
             raise ValueError("Zero or nonfinite displacement")
         out["displacement_l2_m"].append(norm)
+    if case == RAMP:
+        if log.count("Reuse static LU factors") != 49 or log.count("Initialize an instance") != 1:
+            raise ValueError("Wrong factorization count in 50-step regression")
+        out["linearity_error"] = max(abs(v*50/norm/i-1) for i,v in enumerate(out["displacement_l2_m"], 1))
+        if out["linearity_error"] > 1e-8:
+            raise ValueError("Unexpected displacement history in linear ramp")
     x = [tuple(a-b for a, b in zip(p, d)) for p, d in zip(pts, u)]
     out["sigma11_MPa"] = fmean(row[0] for row in s)
     out["DOF"] = 3 * len(u)
@@ -183,7 +207,7 @@ def run(installed, temp):
     for ranks in ((2, 4, 8) if installed else (4, 8)):
         cases = CASES + FACES if installed or ranks == 4 else ()
         if ranks == 8:
-            cases += (BIG,)
+            cases += (RAMP, BIG)
         for case in cases:
             key = f"n{ranks}/{case}"
             print("Testing", key, flush=True)
@@ -210,6 +234,8 @@ def run(installed, temp):
                     if (folder / name).exists():
                         shutil.copyfile(folder / name, dest / name)
                 shutil.copytree(folder / "Results", dest / "Results")
+                if case == RAMP:
+                    shutil.copytree(folder / "Groups", dest / "Groups")
                 (output / "summary.json").write_text(json.dumps(report, indent=2, allow_nan=False)+"\n")
     if report["errors"]:
         raise ValueError(report["errors"])

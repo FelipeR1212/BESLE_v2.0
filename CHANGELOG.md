@@ -2,6 +2,18 @@
 
 ## Windows 2.1.1 (in development)
 
+### Memory and regression tests
+
+- Let MUMPS estimate workspace per worker. Require the installed one-step
+  example to finish and match the two-process output with four and eight
+  MPI processes. Report memory used during factorization.
+- Reuse the LU factors for fixed linear static systems only. Recompute the
+  right-hand side and solve each load increment. Move dense blocks and
+  sparse triplets without copying and release consumed row blocks.
+- Convert the Linux verification cases to namelists and add a separate
+  constrained shear test. Check a 17,280-DOF transient bar, a 2 GiB MPI
+  distribution, a 50-step group ramp and the full General example separately.
+
 ### Windows test installer
 
 - Use a distinct application ID, Start menu shortcut and project root for

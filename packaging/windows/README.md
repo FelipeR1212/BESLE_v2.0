@@ -66,6 +66,9 @@ Edit the namelist and run the corresponding command in the project folder.
 
 Check that the main namelist points to the generated data. For the 57-region
 example, run General with its original settings before using the group files.
+Its matrix has about 788 million nonzero entries. The triplets alone need
+about 12.6 GB. The full solve requires considerably more memory. A
+successful Quick test cannot determine capacity for this model.
 
 ## Limits and diagnostics
 

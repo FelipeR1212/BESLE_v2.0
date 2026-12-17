@@ -31,8 +31,34 @@ The optional probe is separate from the installed program. Evidence goes to
   with relative tolerance 1e-6, absolute tolerance 1e-9 and relative L2
   limit 1e-10. Nonfinite data must fail even if present on both sides.
 
-These checks do not establish performance, capacity above 16,000 degrees
-of freedom, the response of a spherical cavity, or installer acceptance.
+The separate eight-rank `wide` probe sends a 16,416 by 16,416 double
+matrix through the production `Distr_mat2` routine. Every received value
+is checked. This total exceeds 2 GiB and uses multiple smaller messages.
+
+## Linux reference suite and installed regression
+
+Run `python3 tests/solver/regression.py` in the Linux CI build. On Windows
+the installer job sets `BESLE_TEST_INSTALL_DIR` and runs the script with
+`--installed` using a project created by the installed launcher. It checks
+2, 4 and 8 ranks. See `packaging-tests/reference/summary.json` for physical
+quantities and exceptions. The original nine cases in `reference/` are
+namelist translations of the 2.0.1 tests supplied by Rene Quispe Rodriguez.
+They explicitly select the Linux defaults (static and Heaviside where
+appropriate). The transient inputs preserve the original rounded constants.
+MUMPS workspace sizing uses the application default. Cavity and inverted
+mesh files preserve all numerical values with whitespace and trailing
+decimal zeros removed.
+
+The original shear case leaves translation in Z free. Its mean shear
+stress and strain can be checked, but its absolute displacements are
+unreliable. The separate `static_shear_supported` changes only the Z-min
+normal restraint. The cavity reference of 1.82 refers to the coarse
+mesh. The continuum stress concentration factor is about 2.045.
+
+The eight-rank transient bar has 10 connected regions, 1,920 triangles
+and 17,280 degrees of freedom. The separate `groups_50` check applies the
+50 original load pairs to a smaller two-region model. It checks every
+increment, one LU factorization, 49 additional solves and linearity.
 
 ## Configuration checks for the Windows 2.1.1 development branch
 
@@ -72,6 +98,12 @@ maximum from a separate build of 2.1.0-rc1 (`4a17320`). The previous
 one-step method is reproduced with dt = 1e-6 s and density = 1e-12 kg/m³,
 chosen for this test because the original values were unspecified.
 
+For the archived cube, selecting points within 1e-8 m of the **deformed**
+maximum X returns four occurrences of just one corner at (10, 0, 10) mm.
+Their average is about 4.925610 micrometres. At 1e-6 m the mask contains
+all 144 samples. The diagnostic reports both and keeps the original
+loaded face, recovered from POINTS minus Disp, for the acceptance test.
+
 For the same comparison locally, set `BESLE_REFERENCE_BIN` to the absolute
 path of the compiled 2.1.0-rc1 solver. Otherwise the local check uses the
 current solver for the transient control, and reports that choice.
@@ -83,8 +115,10 @@ The probe calls the production reader, MPI broadcast, integration-point setup,
 mesh and material-map readers, interface detection, discretization and
 boundary-condition assembly. It checks 57 regions, 8,640 triangles, two
 groups and 50 rows of loads per group. It stops before building H and G.
-The two small group cases exercise the solve. The full 50-step P3 solution
-and eight-rank MUMPS capacity remain unverified.
+The independent `full-general.yml` workflow attempts the complete solve on
+both platforms with the original mesh, boundary groups and 50 increments.
+Check the jobs and `steps.json` separately from the input check. A failure
+in MUMPS, including a memory shortage, cannot establish P3 acceptance.
 
 ### Numerical reproducibility
 

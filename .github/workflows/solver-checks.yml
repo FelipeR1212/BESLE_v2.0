@@ -13,6 +13,7 @@ permissions:
 env:
   OPENBLAS_CORETYPE: Sandybridge
   OPENBLAS_VERBOSE: "2"
+  MSMPI_PROGRESS_SPIN_LIMIT: "16"
 
 jobs:
   linux:

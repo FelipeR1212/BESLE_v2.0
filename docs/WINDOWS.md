@@ -114,6 +114,14 @@ arrays also consume RAM. For workspace errors such as `-9` or `-19` review
 the workspace margin and available memory. `Out_of_core = 1` remains enabled.
 Provide disk space in the project for out-of-core data.
 
+On linear static models the solver retains the LU factors while changing
+the load vector at each increment. This reduces repeated work. The first
+factorization still needs enough memory for the full system. For example,
+the General model has 77,760 degrees of freedom and about 788 million
+nonzero entries. The triplets alone take about 12.6 GB, before the
+factorization workspace. Do not infer capacity for this model from the
+one-step test on the small bar.
+
 ## Installer behavior
 
 The installer workflow compares eight numerical packages, including the

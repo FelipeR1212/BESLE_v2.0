@@ -17,6 +17,8 @@ env:
   OPENBLAS_NUM_THREADS: "1"
   GOTO_NUM_THREADS: "1"
   MKL_NUM_THREADS: "1"
+  # Eight ranks share a four-vCPU validation host.
+  MSMPI_PROGRESS_SPIN_LIMIT: "16"
 
 jobs:
   windows-installer:
@@ -1067,6 +1069,7 @@ jobs:
     name: Windows 11 ARM64 compatibility check for the x64 package
     runs-on: windows-11-arm
     needs: windows-installer
+    if: ${{ !cancelled() }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4

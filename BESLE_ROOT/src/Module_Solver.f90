@@ -20,7 +20,6 @@
       TYPE (DMUMPS_STRUC), SAVE :: mumps_par
       LOGICAL, OPTIONAL, INTENT(IN) :: reuse, keep
       LOGICAL :: solve_only, keep_factors
-      CHARACTER(LEN=8) :: element_blocks
       INTEGER IERR, I
       !REAL(8), ALLOCATABLE :: b(:,:), A_values(:)
       !INTEGER, ALLOCATABLE :: rows_A(:), columns_A(:)
@@ -89,21 +88,10 @@
 
         mumps_par%ICNTL(14) = 50
         IF (Transient.EQ.1) THEN
-          ! Bound backward-error refinement to three corrections.
-          mumps_par%ICNTL(10) = 3
-          mumps_par%CNTL(2) = EPSILON(1.d0)
-        END IF
-        IF (keep_factors) THEN
-          CALL GET_ENVIRONMENT_VARIABLE('BESLE_MUMPS_ELEMENT_BLOCKS',element_blocks)
-          IF (element_blocks.EQ.'1'.AND.MOD(N_total,9).EQ.0) THEN
-            ! Order the symbolic graph in nine-DOF triangle blocks. The
-            ! numerical matrix remains assembled in double precision.
-            mumps_par%ICNTL(6) = 0
-            mumps_par%ICNTL(8) = 0
-            mumps_par%ICNTL(14) = 10
-            mumps_par%ICNTL(15) = -9
-            WRITE(*,*) ' MUMPS element blocks enabled. ICNTL(15) = -9, scaling disabled.'
-          END IF
+          ! Two residual corrections for the transient solution. In the
+          ! mixed-unit system automatic stopping accepted the initial
+          ! solution before the first correction even across BLAS kernels.
+          mumps_par%ICNTL(10) = -2
         END IF
         mumps_par%ICNTL(22) = Out_of_core
         mumps_par%ICNTL(23) = 1024*Working_memory
@@ -196,8 +184,7 @@
 
       IF (me.EQ.0) THEN
            WRITE(*,'(A,4(1X,I0))') ' MUMPS INFOG(18,19,21,22):',mumps_par%INFOG(18:19),mumps_par%INFOG(21:22)
-           IF (Transient.EQ.1) WRITE(*,'(A,I0,2ES14.5)') ' Refinement and backward errors: ', &
-             mumps_par%INFOG(15),mumps_par%RINFOG(7:8)
+           IF (Transient.EQ.1) WRITE(*,'(A,I0)') ' MUMPS refinement steps: ',mumps_par%INFOG(15)
       	   WRITE (*,*) '     -- Solution has been assembled on the host.'
       END IF
 

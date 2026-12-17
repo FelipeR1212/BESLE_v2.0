@@ -35,8 +35,11 @@ CONTAINS
 
         NAMELIST /BESLE_CONFIG/ Mesh_file, fileplace_mesh, scale_size_1, &
             Material_coefficients_file, fileplace_material, scale_prop_mat, &
-            Transient, Time_steps, Dt, density, load_profile, omega, phase, &
-            box_face_2, box_face_4, Results_file, fileplace_results, mpi_processes
+            n_Materials, Material_coefficients_database, Int_type, &
+            Transient, Time_steps, Dt, density, Quasi_static, Static_steps, &
+            load_profile, omega, phase, BC_groups, fileplace_BCs, &
+            box_face_1, box_face_2, box_face_3, box_face_4, box_face_5, box_face_6, &
+            Results_file, fileplace_results, mpi_processes
 
         CALL Set_default_parameters
 
@@ -70,6 +73,16 @@ CONTAINS
                     ELSE
                         READ(config_unit,NML=BESLE_CONFIG,IOSTAT=io_status, &
                             IOMSG=io_message)
+                        ! The old default is transient. If both switches are on,
+                        ! distinguish an omitted transient (P3) from an explicit 1.
+                        ! Let Fortran handle comments, case and repeated assignments.
+                        IF (io_status.EQ.0.AND.Quasi_static.EQ.1.AND.Transient.EQ.1) THEN
+                            REWIND(config_unit,IOSTAT=io_status,IOMSG=io_message)
+                            IF (io_status.EQ.0) THEN
+                                Transient = 0
+                                READ(config_unit,NML=BESLE_CONFIG,IOSTAT=io_status,IOMSG=io_message)
+                            END IF
+                        END IF
                         CLOSE(config_unit)
 
                         IF (io_status.NE.0) THEN
@@ -110,6 +123,9 @@ CONTAINS
                 WRITE(*,'(A,I0,A)') 'Warning: BESLE.nml requests ',mpi_processes, &
                     ' processes; the mpiexec/mpirun count is used.'
             END IF
+            IF (BC_groups.GT.0) THEN
+                WRITE(*,'(A)') 'NOTE: bc_groups > 0. Element groups override all box_face settings.'
+            END IF
             IF (config_loaded.EQ.1) THEN
                 WRITE(*,'(A)') 'BESLE configuration loaded from: '//TRIM(config_file)
             ELSE
@@ -132,8 +148,13 @@ CONTAINS
         Material_coefficients_file = 'Material_9'
         fileplace_material = 'Material/Data/Isotropic/'
         scale_prop_mat = 1e6
+        n_Materials = 0
+        Material_coefficients_database = ''
+        Int_type = 4
 
         Transient = 1
+        Quasi_static = 0
+        Static_steps = 0
         Time_steps = 200
         Dt = 1e-6
         density = 7850.d0
@@ -141,6 +162,12 @@ CONTAINS
         load_profile = 'harmonic'
         omega = 0.99*79286.645975178
         phase = 0
+        BC_groups = 0
+        fileplace_BCs = ''
+        box_face_1 = -1.d0
+        box_face_3 = -1.d0
+        box_face_5 = -1.d0
+        box_face_6 = -1.d0
         box_face_4 = (/0.d0,0.d0,0.d0,0.d0,0.d0,0.d0/)
         box_face_2 = (/100.d0*(1e6),1.d0,0.d0,1.d0,0.d0,1.d0/)
 
@@ -185,6 +212,7 @@ CONTAINS
 
         CALL Ensure_trailing_separator(fileplace_mesh)
         CALL Ensure_trailing_separator(fileplace_material)
+        CALL Ensure_trailing_separator(fileplace_BCs)
         CALL Ensure_trailing_separator(fileplace_results)
 
     END SUBROUTINE Normalize_paths
@@ -228,7 +256,13 @@ CONTAINS
         ELSEIF (scale_size_1.LE.0.d0) THEN
             config_status = 22
             config_message = 'scale_size_1 must be greater than zero.'
-        ELSEIF (LEN_TRIM(Material_coefficients_file).EQ.0) THEN
+        ELSEIF (n_Materials.LT.0) THEN
+            config_status = 34
+            config_message = 'n_materials must be zero or greater.'
+        ELSEIF (n_Materials.GT.0.AND.LEN_TRIM(Material_coefficients_database).EQ.0) THEN
+            config_status = 35
+            config_message = 'material_coefficients_database is required when n_materials > 0.'
+        ELSEIF (n_Materials.EQ.0.AND.LEN_TRIM(Material_coefficients_file).EQ.0) THEN
             config_status = 23
             config_message = 'material_coefficients_file must not be empty.'
         ELSEIF (LEN_TRIM(fileplace_material).EQ.0) THEN
@@ -240,13 +274,19 @@ CONTAINS
         ELSEIF ((Transient.NE.0).AND.(Transient.NE.1)) THEN
             config_status = 26
             config_message = 'transient must be 0 or 1.'
+        ELSEIF (Quasi_static.NE.0.AND.Quasi_static.NE.1) THEN
+            config_status = 36
+            config_message = 'quasi_static must be 0 or 1.'
+        ELSEIF (Transient.EQ.1.AND.Quasi_static.EQ.1) THEN
+            config_status = 37
+            config_message = 'transient and quasi_static cannot both be 1.'
         ELSEIF ((Transient.EQ.1).AND.(Time_steps.LE.0)) THEN
             config_status = 27
             config_message = 'time_steps must be positive for transient analysis.'
         ELSEIF ((Transient.EQ.1).AND.(Dt.LE.0.d0)) THEN
             config_status = 28
             config_message = 'dt must be positive for transient analysis.'
-        ELSEIF (density.LE.0.d0) THEN
+        ELSEIF (Transient.EQ.1.AND.density.LE.0.d0) THEN
             config_status = 29
             config_message = 'density must be greater than zero.'
         ELSEIF ((TRIM(load_profile).NE.'ramp').AND. &
@@ -254,6 +294,15 @@ CONTAINS
             (TRIM(load_profile).NE.'harmonic')) THEN
             config_status = 30
             config_message = 'load_profile must be ramp, Heaviside or harmonic.'
+        ELSEIF (.NOT.ANY(Int_type.EQ.[1,4,8,16])) THEN
+            config_status = 38
+            config_message = 'int_type must be 1, 4, 8 or 16.'
+        ELSEIF (BC_groups.LT.0) THEN
+            config_status = 39
+            config_message = 'bc_groups must be zero or greater.'
+        ELSEIF (BC_groups.GT.0.AND.LEN_TRIM(fileplace_BCs).EQ.0) THEN
+            config_status = 40
+            config_message = 'fileplace_BCs is required when bc_groups > 0.'
         ELSEIF (LEN_TRIM(Results_file).EQ.0) THEN
             config_status = 31
             config_message = 'results_file must not be empty.'
@@ -261,6 +310,32 @@ CONTAINS
             config_status = 32
             config_message = 'fileplace_results must not be empty.'
         END IF
+
+        IF (config_status.NE.0) RETURN
+        IF (BC_groups.EQ.0) THEN
+            CALL Validate_face(1,box_face_1)
+            CALL Validate_face(2,box_face_2)
+            CALL Validate_face(3,box_face_3)
+            CALL Validate_face(4,box_face_4)
+            CALL Validate_face(5,box_face_5)
+            CALL Validate_face(6,box_face_6)
+        END IF
+
+    CONTAINS
+
+        SUBROUTINE Validate_face(id,face)
+            INTEGER, INTENT(IN) :: id
+            REAL(8), INTENT(IN) :: face(6)
+            REAL(8) :: flags(3)
+
+            IF (config_status.NE.0.OR.face(2).EQ.-1.d0) RETURN
+            flags = face(2:6:2)
+            IF (ANY(flags.NE.0.d0.AND.flags.NE.1.d0)) THEN
+                config_status = 41
+                WRITE(config_message,'(A,I0,A)') 'box_face_',id, &
+                    ' needs 0 or 1 in positions 2, 4 and 6, or -1 in position 2 to disable it.'
+            END IF
+        END SUBROUTINE Validate_face
 
     END SUBROUTINE Validate_parameters
 
@@ -285,6 +360,13 @@ CONTAINS
         CALL MPI_BCAST(scale_prop_mat,1,MPI_DOUBLE_PRECISION,root, &
             MPI_COMM_WORLD,mpierr)
 
+        CALL MPI_BCAST(n_Materials,1,MPI_INTEGER,root,MPI_COMM_WORLD,mpierr)
+        CALL MPI_BCAST(Material_coefficients_database,LEN(Material_coefficients_database), &
+            MPI_CHARACTER,root,MPI_COMM_WORLD,mpierr)
+        CALL MPI_BCAST(Int_type,1,MPI_INTEGER,root,MPI_COMM_WORLD,mpierr)
+
+        CALL MPI_BCAST(Quasi_static,1,MPI_INTEGER,root,MPI_COMM_WORLD,mpierr)
+        CALL MPI_BCAST(Static_steps,1,MPI_INTEGER,root,MPI_COMM_WORLD,mpierr)
         CALL MPI_BCAST(Transient,1,MPI_INTEGER,root,MPI_COMM_WORLD,mpierr)
         CALL MPI_BCAST(Time_steps,1,MPI_INTEGER,root,MPI_COMM_WORLD,mpierr)
         CALL MPI_BCAST(Dt,1,MPI_DOUBLE_PRECISION,root,MPI_COMM_WORLD,mpierr)
@@ -293,9 +375,20 @@ CONTAINS
             MPI_COMM_WORLD,mpierr)
         CALL MPI_BCAST(omega,1,MPI_DOUBLE_PRECISION,root,MPI_COMM_WORLD,mpierr)
         CALL MPI_BCAST(phase,1,MPI_DOUBLE_PRECISION,root,MPI_COMM_WORLD,mpierr)
+
+        CALL MPI_BCAST(BC_groups,1,MPI_INTEGER,root,MPI_COMM_WORLD,mpierr)
+        CALL MPI_BCAST(fileplace_BCs,LEN(fileplace_BCs),MPI_CHARACTER,root,MPI_COMM_WORLD,mpierr)
+        CALL MPI_BCAST(box_face_1,SIZE(box_face_1),MPI_DOUBLE_PRECISION,root, &
+            MPI_COMM_WORLD,mpierr)
         CALL MPI_BCAST(box_face_2,SIZE(box_face_2),MPI_DOUBLE_PRECISION,root, &
             MPI_COMM_WORLD,mpierr)
+        CALL MPI_BCAST(box_face_3,SIZE(box_face_3),MPI_DOUBLE_PRECISION,root, &
+            MPI_COMM_WORLD,mpierr)
         CALL MPI_BCAST(box_face_4,SIZE(box_face_4),MPI_DOUBLE_PRECISION,root, &
+            MPI_COMM_WORLD,mpierr)
+        CALL MPI_BCAST(box_face_5,SIZE(box_face_5),MPI_DOUBLE_PRECISION,root, &
+            MPI_COMM_WORLD,mpierr)
+        CALL MPI_BCAST(box_face_6,SIZE(box_face_6),MPI_DOUBLE_PRECISION,root, &
             MPI_COMM_WORLD,mpierr)
 
         CALL MPI_BCAST(Results_file,LEN(Results_file),MPI_CHARACTER,root, &

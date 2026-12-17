@@ -75,34 +75,16 @@ CONTAINS
         REAL(KIND=8) :: C(6,6) ! Compliance tensor
         REAL(KIND=8) :: S(6,6) ! Stiffness tensor
               
-        IF (nreg.EQ.1) THEN ! for one region
+        CHARACTER(LEN=1024) :: coefficient_path
 
-            OPEN(2,file=trim(fileplace_material)//trim(Material_coefficients_file)//'.dat',STATUS='OLD')
-            IF (me.EQ.0) THEN   
-                WRITE (*,*) '    ',trim(fileplace_material),trim(Material_coefficients_file)
-            END IF
-
-        ELSE ! for multiregion
-         
-            ! Isotropic or Anisotropic - > same properties for each region
-            IF (n_Materials.EQ.0) THEN
-
-                OPEN(2,file=trim(fileplace_material)//trim(Material_coefficients_file)//'.dat',STATUS='OLD')
-                IF (me.EQ.0) THEN   
-                    WRITE (*,*) '    ',trim(fileplace_material),trim(Material_coefficients_file),'.dat'
-                END IF
-            END IF
-
-            ! Isotropic or Anisotropic - > random distrubuition properties
-            IF (n_Materials.GE.1) THEN
-
-                OPEN(2,file=trim(fileplace_material)//trim(Material_coefficients_database)//'/'//trim(Test_name),STATUS='OLD') 
-                IF (me.EQ.0) THEN  
-                    WRITE (*,*) '    ',trim(fileplace_material),trim(Material_coefficients_database),'/',trim(Test_name)
-                END IF
-            END IF    
-
+        ! The material source is selected independently of the region count.
+        IF (n_Materials.EQ.0) THEN
+            coefficient_path = TRIM(fileplace_material)//TRIM(Material_coefficients_file)//'.dat'
+        ELSE
+            coefficient_path = TRIM(fileplace_material)//TRIM(Material_coefficients_database)//'/'//TRIM(Test_name)
         END IF
+        OPEN(2,FILE=TRIM(coefficient_path),STATUS='OLD')
+        IF (me.EQ.0) WRITE(*,*) '    ',TRIM(coefficient_path)
 
         REWIND(2)
       

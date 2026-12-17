@@ -122,14 +122,8 @@ SUBROUTINE Matrices_H_G(nt,me,time)
         WRITE (*,*) '    Computing matrices H and G ...'
         
 
-        IF (n_Materials.GE.1) THEN 
-
-            num = Mat_reg(i,2)
-            
-            WRITE(num_str,"(I10)") num
-            Test_name = "Mat_"//TRIM(ADJUSTL(num_str))//".dat" 
-            
-        END IF
+        num = 0
+        IF (n_Materials.GE.1) num = Mat_reg(i,2)
 
     END IF
 

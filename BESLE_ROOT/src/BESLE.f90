@@ -85,6 +85,7 @@ PROGRAM Main
     ! Output_data_par uses both step counters to name VTK files. Ignore the
     ! runtime template's 200 transient steps when running a static case.
     IF (Transient.EQ.0) Time_steps = 0
+    IF (Transient.EQ.1) Static_steps = 0
 	IF ((Quasi_static.EQ.1).AND.(Static_steps.LT.1)) THEN
 		Static_steps = 1
 		IF (me.EQ.0) WRITE(*,*) ' NOTE: Static_steps < 1 -> Static_steps = 1'

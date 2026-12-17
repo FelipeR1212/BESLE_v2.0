@@ -15,7 +15,19 @@
     fileplace_material = 'Material/Data/Isotropic/'
     scale_prop_mat = 1.0000000000000000d6
 
+    ! With n_materials > 0, use List_Mat.dat and Mat_<id>.dat under
+    ! fileplace_material/<database>/ instead of the single material above.
+    n_materials = 0
+    material_coefficients_database = ''
+
+    ! Non-singular integration subdivisions per triangle (1, 4, 8 or 16).
+    int_type = 4
+
+    ! Static example: set transient to 0, quasi_static to 1, static_steps
+    ! to 1 and load_profile to 'Heaviside' for a constant face load.
     transient = 1
+    quasi_static = 0
+    static_steps = 0
     time_steps = 200
     dt = 9.9999999747524271d-7
     density = 7.8500000000000000d3
@@ -24,9 +36,21 @@
     omega = 7.8493781250000000d4
     phase = 0.0000000000000000d0
 
-    ! Six components per face: value and activation flags used by BESLE.
+    ! For per-element groups, set bc_groups > 0 and give the directory of
+    ! BCs_1.dat through BCs_N.dat. Groups override all face settings.
+    bc_groups = 0
+    fileplace_BCs = ''
+
+    ! Faces 1..6: Y min, X max, Y max, X min, Z min, Z max.
+    ! Each face has six entries: x value, x type, y value, y type, z value, z type.
+    ! Type 0 = displacement (m), 1 = traction (Pa). A second entry of -1
+    ! disables the entire face. 6*-1.0d0 is six copies of -1.0d0.
+    box_face_1 = 6*-1.0d0
     box_face_2 = 1.0000000000000000d8, 1.0d0, 0.0d0, 1.0d0, 0.0d0, 1.0d0
+    box_face_3 = 6*-1.0d0
     box_face_4 = 0.0d0, 0.0d0, 0.0d0, 0.0d0, 0.0d0, 0.0d0
+    box_face_5 = 6*-1.0d0
+    box_face_6 = 6*-1.0d0
 
     results_file = 'Results'
     fileplace_results = 'Results/'

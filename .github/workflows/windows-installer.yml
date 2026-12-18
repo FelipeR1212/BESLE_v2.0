@@ -1066,7 +1066,7 @@ jobs:
           retention-days: 14
 
   desktop:
-    name: Windows 11 ARM64 compatibility check for the x64 package
+    name: Windows 11 ARM64 prerequisite and compatibility probe
     runs-on: windows-11-arm
     needs: windows-installer
     if: ${{ !cancelled() }}
@@ -1096,7 +1096,19 @@ jobs:
           }
           $argsList = @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=`"$env:GITHUB_WORKSPACE\checks\setup.log`"")
           $proc = Start-Process -FilePath $file -ArgumentList $argsList -Wait -PassThru
-          if ($proc.ExitCode -notin @(0,3010)) { throw "Setup failed with exit code $($proc.ExitCode)" }
+          if ($proc.ExitCode -notin @(0,3010)) {
+            $log = Get-Content -LiteralPath checks\setup.log -Raw -Encoding UTF8
+            if ($log -notmatch 'Microsoft MPI is unavailable\. Setup exit code (-?\d+)' -or
+                (Test-Path "$env:ProgramFiles\BESLE\2.1.1\BESLE.exe") -or
+                (Test-Path "$env:ProgramFiles\Microsoft MPI\Bin\mpiexec.exe")) {
+              throw "Unexpected Windows 11 setup failure, exit code $($proc.ExitCode)."
+            }
+            [ordered]@{ status = "unsupported_missing_mpi"; setup_exit = $proc.ExitCode
+              runtime_exit = $Matches[1]; simulation_ran = $false; application_installed = $false
+            } | ConvertTo-Json | Set-Content checks\prerequisite.json -Encoding UTF8
+            Write-Host "::warning::ARM64 cannot install this Microsoft MPI runtime. Setup stopped before copying BESLE. No client simulation ran."
+            exit 0
+          }
           if (!(Test-Path "$env:ProgramFiles\Microsoft MPI\Bin\mpiexec.exe")) {
             throw "No Microsoft MPI runtime after x64 installation on ARM64."
           }

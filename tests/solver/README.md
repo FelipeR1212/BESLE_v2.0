@@ -122,6 +122,14 @@ in MUMPS, including a memory shortage, cannot establish P3 acceptance.
 
 ### Numerical reproducibility
 
+For a native x64 installation, run the packaged Validate-Windows.cmd.
+The separate Windows 11 ARM64 probe checks the prerequisite failure path
+when Microsoft MPI is missing. If checks/prerequisite.json reports
+unsupported_missing_mpi, the machine could not run BESLE. This result
+verifies only that setup did not leave an unusable application behind.
+Only validation.json from a successful run on a native x64 client can
+establish the corresponding Windows 11 desktop check.
+
 The two x86-64 CI runners use the same OpenBLAS kernel
 (`OPENBLAS_CORETYPE=Sandybridge`) with one numerical thread per rank. The
 workflow keeps the original component and relative L2 thresholds. An extra

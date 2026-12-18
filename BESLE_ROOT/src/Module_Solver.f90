@@ -87,16 +87,19 @@
       IF ( mumps_par%MYID .eq. 0 ) THEN
 
         mumps_par%ICNTL(14) = 50
-        IF (Transient.EQ.1) THEN
-          ! Two residual corrections for the transient solution. In the
-          ! mixed-unit system automatic stopping accepted the initial
-          ! solution before the first correction even across BLAS kernels.
-          mumps_par%ICNTL(10) = -2
+        IF (Transient.EQ.0.AND.nreg.GT.1) THEN
+          ! Keep distributed assembly and factorization. Assign only the
+          ! final dense root to one worker for static interface problems.
+          ! The default solve repeatedly stalled with seven MS-MPI
+          ! workers and a separate host in the three-region test.
+          mumps_par%ICNTL(13) = 1
+          WRITE(*,*) '    -- Static interfaces: sequential MUMPS root.'
         END IF
         mumps_par%ICNTL(22) = Out_of_core
         mumps_par%ICNTL(23) = 1024*Working_memory
         WRITE(*,'(A,I0)') ' MUMPS ICNTL(23) in MB (0 = automatic): ',mumps_par%ICNTL(23)
         mumps_par%ICNTL(4) = 1
+        IF (Transient.EQ.0.AND.nreg.GT.1) mumps_par%ICNTL(4) = 2
 		mumps_par%ICNTL(5) = 0
 		mumps_par%ICNTL(18) = 3
 

@@ -4,6 +4,13 @@
 
 ### Memory and regression tests
 
+- Check the Microsoft MPI runtime before installing application files.
+  Reject a failed MPI setup with the exit code and an actionable message.
+- Use one MUMPS worker for the final dense root of multi-region static
+  systems. Retain distributed assembly and the requested MPI process count.
+  Keep the original transient refinement policy after the two-correction
+  experiment increased cross-platform differences in the large bar test.
+
 - Let MUMPS estimate workspace per worker. Require the installed one-step
   example to finish and match the two-process output with four and eight
   MPI processes. Report memory used during factorization.

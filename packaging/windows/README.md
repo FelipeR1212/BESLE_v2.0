@@ -1,5 +1,10 @@
 # BESLE 2.1.1 for Windows x64
 
+This test package targets native x64. On Windows 11 ARM64 the bundled
+Microsoft MPI installer failed to provide mpiexec.exe. Setup now checks this
+prerequisite before copying BESLE. A successful x64 installation on Windows
+Server does not establish native Windows 11 desktop compatibility.
+
 **Unsigned test build.** This version includes the BESLE 2.0.1 solver fixes.
 Use it for verification. The mean loaded-face displacement in the clamped
 cube benchmark is still under review. The full 57-region example needs

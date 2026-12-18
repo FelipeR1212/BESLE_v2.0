@@ -7,7 +7,7 @@ MODULE DRM
 !-------------------------------------------------------------------------------!
 USE Global_variables
 USE Global_functions
-!USE mpi
+USE BESLE_MPI, ONLY: broadcast_buffer, gather_vector, scatter_mesh_column
 !-------------------------------------------------------------------------------!
 CONTAINS
 !===============================================================================!
@@ -90,9 +90,9 @@ END SUBROUTINE compute_Uhat_E
 !===============================================================================!
 SUBROUTINE Parallel_Uhat_E(reg,sub_nt,me,scounts,displs,Uhat_reg,E_reg,That_reg, &
                                                                 C,ELEMv,NORMAL_VECTORSv)
-    include 'mpif.h'
+    USE mpi
     INTEGER :: reg, sub_nt, me
-    INTEGER, ALLOCATABLE :: scounts(:), displs(:), scounts2(:), displs2(:) 
+    INTEGER, ALLOCATABLE :: scounts(:), displs(:)
     REAL(8) :: C(6,6) 
     REAL(8), ALLOCATABLE :: Uhat_reg(:,:), E_reg(:,:), That_reg(:,:)
     REAL(8), ALLOCATABLE :: F_reg(:,:)
@@ -111,16 +111,16 @@ SUBROUTINE Parallel_Uhat_E(reg,sub_nt,me,scounts,displs,Uhat_reg,E_reg,That_reg,
     REAL(8), ALLOCATABLE :: Uhat_regv(:),F_regv(:),That_regv(:)
     INTEGER, ALLOCATABLE :: spv(:), vec_row(:), vec_col(:)
 
-    INTEGER :: ind1, ind2, div, n, nnosv, sp, elem_fp, j, no_i, no_f, el, face, fp, k
+    INTEGER :: ind1, ind2, div, n, sp, elem_fp, j, no_i, no_f, el, face, fp, k
     REAL(8) :: normal(3)
     REAL(8) :: Xk(3), Xj(3), uc(3,3), F(3,3), Tc(3,3), ucv(9), Fv(9), Tcv(9)
 
     INTEGER, ALLOCATABLE :: ELEMv(:)
     REAL(8),ALLOCATABLE :: NORMAL_VECTORSv(:,:)
 
-    INTEGER :: ind3, ind4, ind5, ind6, ind_ini, ind_fin
+    INTEGER(8) :: nnosv, ind3, ind4, ind5, ind6, ind_ini, ind_fin, ii, jj
 
-    INTEGER :: val, nnosvall, row, col
+    INTEGER :: row, col
     INTEGER, ALLOCATABLE :: vec_rowall(:), vec_colall(:)
     REAL(8), ALLOCATABLE :: Uhat_regvall(:),F_regvall(:),That_regvall(:)
 
@@ -185,7 +185,7 @@ SUBROUTINE Parallel_Uhat_E(reg,sub_nt,me,scounts,displs,Uhat_reg,E_reg,That_reg,
             ALLOCATE(Subregionsv(nelem))
         END IF
         
-        CALL MPI_Bcast(Subregionsv,nelem,MPI_INTEGER,root,NEWCOMM,mpierr) 
+        CALL broadcast_buffer(Subregionsv,NEWCOMM)
             
         !---------------------------------------------------------------------------------
         ! If the number of elements is greater than the number of processors, make the
@@ -201,20 +201,17 @@ SUBROUTINE Parallel_Uhat_E(reg,sub_nt,me,scounts,displs,Uhat_reg,E_reg,That_reg,
         ALLOCATE(ELEM_PHY_NODES_reg3(scounts(sub_me+1)))
         ALLOCATE(ELEM_PHY_NODES_reg4(scounts(sub_me+1)))
            
-        CALL MPI_SCATTERV(ELEM_PHY_NODES_reg(:,1),scounts,displs,MPI_INTEGER,ELEM_PHY_NODES_reg2, & 
-                                     scounts(sub_me+1),MPI_INTEGER,0,NEWCOMM,mpierr)
-        CALL MPI_SCATTERV(ELEM_PHY_NODES_reg(:,2),scounts,displs,MPI_INTEGER,ELEM_PHY_NODES_reg3, & 
-                                     scounts(sub_me+1),MPI_INTEGER,0,NEWCOMM,mpierr)
-        CALL MPI_SCATTERV(ELEM_PHY_NODES_reg(:,3),scounts,displs,MPI_INTEGER,ELEM_PHY_NODES_reg4, & 
-                                     scounts(sub_me+1),MPI_INTEGER,0,NEWCOMM,mpierr)
+        CALL scatter_mesh_column(ELEM_PHY_NODES_reg,1,ELEM_PHY_NODES_reg2,scounts,displs,sub_me,NEWCOMM)
+        CALL scatter_mesh_column(ELEM_PHY_NODES_reg,2,ELEM_PHY_NODES_reg3,scounts,displs,sub_me,NEWCOMM)
+        CALL scatter_mesh_column(ELEM_PHY_NODES_reg,3,ELEM_PHY_NODES_reg4,scounts,displs,sub_me,NEWCOMM)
         
         ! Sending PHY_NODES_reg to all processors
         IF (sub_me.NE.0) THEN
             ALLOCATE(PHY_NODES_reg2(nnos),PHY_NODES_reg3(nnos),PHY_NODES_reg4(nnos))  
         END IF  
-        CALL MPI_Bcast(PHY_NODES_reg2,nnos,MPI_REAL8,root,NEWCOMM,mpierr)
-        CALL MPI_Bcast(PHY_NODES_reg3,nnos,MPI_REAL8,root,NEWCOMM,mpierr)
-        CALL MPI_Bcast(PHY_NODES_reg4,nnos,MPI_REAL8,root,NEWCOMM,mpierr)
+        CALL broadcast_buffer(PHY_NODES_reg2,NEWCOMM)
+        CALL broadcast_buffer(PHY_NODES_reg3,NEWCOMM)
+        CALL broadcast_buffer(PHY_NODES_reg4,NEWCOMM)
 
         ALLOCATE(ELEM_PHY_NODES_regv(scounts(sub_me+1),3))
         ELEM_PHY_NODES_regv(:,1) = ELEM_PHY_NODES_reg2
@@ -236,10 +233,10 @@ SUBROUTINE Parallel_Uhat_E(reg,sub_nt,me,scounts,displs,Uhat_reg,E_reg,That_reg,
         ind2 = 0; ! Counters for sp 
         div = 1 ! division counter for nnos
 1       n = nnos_el*scounts(div)
-        nnosv = (n*dof)*(nnos_el*scounts(sub_me+1)*dof)
+        nnosv = INT(n,8)*dof*nnos_el*scounts(sub_me+1)*dof
         ALLOCATE(Uhat_regv(nnosv),F_regv(nnosv),That_regv(nnosv))
-        ALLOCATE(vec_row(n*dof*nnos_el*scounts(sub_me+1)))
-        ALLOCATE(vec_col(n*dof*scounts(sub_me+1)))
+        ALLOCATE(vec_row(INT(n,8)*dof*nnos_el*scounts(sub_me+1)))
+        ALLOCATE(vec_col(INT(n,8)*dof*scounts(sub_me+1)))
             
         ind1 = ind2 + 1
         ind2 = ind2 + n
@@ -322,82 +319,23 @@ SUBROUTINE Parallel_Uhat_E(reg,sub_nt,me,scounts,displs,Uhat_reg,E_reg,That_reg,
             END DO
         END DO
 
-        ALLOCATE(scounts2(sub_nt),displs2(sub_nt))
-        
-        ! Sending vector_row to the overall in the me=0 -----------------------------------------
-        CALL MPI_ALLGATHER(ind4,1,MPI_INTEGER,scounts2,1,MPI_INTEGER,NEWCOMM,mpierr)
-        
-        val = 0
-        displs2(1) = 0
-        DO i=1,sub_nt-1
-            val = val + scounts2(i)
-            displs2(i+1) = val
-        END DO
-        
-        CALL MPI_REDUCE(SIZE(vec_row),nnosvall,1,MPI_INTEGER,MPI_SUM,root,NEWCOMM,mpierr)
+        ! Pack the actual local vectors in rank order, using 64-bit global offsets.
+        CALL gather_vector(vec_row,vec_rowall,NEWCOMM)
+        CALL gather_vector(vec_col,vec_colall,NEWCOMM)
+        CALL gather_vector(Uhat_regv,Uhat_regvall,NEWCOMM)
+        CALL gather_vector(F_regv,F_regvall,NEWCOMM)
+        CALL gather_vector(That_regv,That_regvall,NEWCOMM)
 
-        IF (sub_me.EQ.0) THEN 
-            ALLOCATE(vec_rowall(nnosvall))
-        END IF
-        
-        CALL MPI_GATHERV(vec_row,scounts2(sub_me+1),MPI_INTEGER,vec_rowall,scounts2,&
-                                       displs2,MPI_INTEGER,root,NEWCOMM,mpierr)
-        
-        ! Sending vector_col to the overall in the me=0 -----------------------------------------
-        CALL MPI_ALLGATHER(ind5,1,MPI_INTEGER,scounts2,1,MPI_INTEGER,NEWCOMM,mpierr)
-            
-        val = 0
-        displs2(1) = 0
-        DO i=1,sub_nt-1
-            val = val + scounts2(i)
-            displs2(i+1) = val
-        END DO
-
-        CALL MPI_REDUCE(SIZE(vec_col),nnosvall,1,MPI_INTEGER,MPI_SUM,root,NEWCOMM,mpierr)
-              
-        IF (sub_me.EQ.0) THEN 
-            ALLOCATE(vec_colall(nnosvall))
-        END IF
-
-        CALL MPI_GATHERV(vec_col,scounts2(sub_me+1),MPI_INTEGER,vec_colall,scounts2,&
-                                       displs2,MPI_INTEGER,root,NEWCOMM,mpierr)
-
-        ! Sending vector Uhat_regv, F_regv and That_regv to the overall  --------------------
-        CALL MPI_ALLGATHER(ind_fin,1,MPI_INTEGER,scounts2,1,MPI_INTEGER,NEWCOMM,mpierr)
-            
-        val = 0
-        displs2(1) = 0
-        DO i=1,sub_nt-1
-            val = val + scounts2(i)
-            displs2(i+1) = val
-        END DO
-
-        CALL MPI_REDUCE(nnosv,nnosvall,1,MPI_INTEGER,MPI_SUM,root,NEWCOMM,mpierr)
-
-        IF (sub_me.EQ.0) THEN 
-            ALLOCATE(Uhat_regvall(nnosvall))
-            ALLOCATE(F_regvall(nnosvall))
-            ALLOCATE(That_regvall(nnosvall))
-        END IF
-
-        CALL MPI_GATHERV(Uhat_regv,scounts2(sub_me+1),MPI_REAL8,Uhat_regvall,scounts2,&
-                                       displs2,MPI_REAL8,root,NEWCOMM,mpierr)
-        CALL MPI_GATHERV(F_regv,scounts2(sub_me+1),MPI_REAL8,F_regvall,scounts2,&
-                                       displs2,MPI_REAL8,root,NEWCOMM,mpierr)
-        CALL MPI_GATHERV(That_regv,scounts2(sub_me+1),MPI_REAL8,That_regvall,scounts2,&
-                                       displs2,MPI_REAL8,root,NEWCOMM,mpierr)
-        
-        !------------------------------------------------------------------------------------------
         ! Fill matrices Uhat_reg, F_reg and That_reg in the me=0
         IF (sub_me.EQ.0) THEN
            ind4 = 0
-           DO i=1,SIZE(vec_colall)
+           DO ii=1,SIZE(vec_colall,KIND=8)
                 
-                col = vec_colall(i)
+                col = vec_colall(ii)
 
-                DO j=3*i-2,3*i
+                DO jj=3*ii-2,3*ii
                     
-                    row = vec_rowall(j)
+                    row = vec_rowall(jj)
                     
                     ind3 = ind4 + 1
                     ind4 = ind4 + dof
@@ -411,8 +349,6 @@ SUBROUTINE Parallel_Uhat_E(reg,sub_nt,me,scounts,displs,Uhat_reg,E_reg,That_reg,
             DEALLOCATE(Uhat_regvall,F_regvall,That_regvall,vec_colall,vec_rowall)   
                  
         END IF
-
-        DEALLOCATE(scounts2, displs2)
 
         IF (div.LE.sub_nt-1) THEN
             div = div + 1 
@@ -642,7 +578,7 @@ END FUNCTION Cmnrs
 !===============================================================================!
 SUBROUTINE Inv_matrix_i(Matrix,Matrix2,sub_me,sub_nt,NEWCOMM)
 
-	include 'mpif.h'
+	USE mpi
 
     INTEGER :: n, m1, m2,sub_me,sub_nt, mpierr,NEWCOMM
     REAL(8), ALLOCATABLE :: Matrix(:,:), Matrix2(:,:)

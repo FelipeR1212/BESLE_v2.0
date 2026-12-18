@@ -7,6 +7,7 @@ MODULE Comp_H_G
 !-------------------------------------------------------------------------------!
 USE Global_variables
 USE Global_functions
+USE BESLE_MPI, ONLY: broadcast_buffer, gather_vector, scatter_mesh_column
 USE Fourier_Coefficients
 USE DRM
 
@@ -17,7 +18,7 @@ SUBROUTINE Matrices_H_G(nt,me,time)
     
     !INTEGER::t0,t1,rate
     !REAL(8),INTENT(OUT)::ts1
-    include 'mpif.h'
+    USE mpi
     INTEGER :: i, dof, nnos_reg, num, seed, nelem_global, size_reg,j
     REAL(8), ALLOCATABLE :: G_reg(:,:), H_reg(:,:), Uhat_reg(:,:), E_reg(:,:)
     REAL(8), ALLOCATABLE :: That_reg(:,:), M_reg(:,:), Ht_reg(:,:)
@@ -87,14 +88,14 @@ SUBROUTINE Matrices_H_G(nt,me,time)
     IF (me.NE.0) THEN
         ALLOCATE(ELEMv(nelem_global))
     END IF
-    CALL MPI_Bcast(ELEMv,nelem_global,MPI_INTEGER,root,MPI_COMM_WORLD,mpierr)
+    CALL broadcast_buffer(ELEMv,MPI_COMM_WORLD)
     !--------------------------------------------------------------------------
     ! Sending normal vectors
     CALL MPI_Bcast(nnormals,1,MPI_INTEGER,root,MPI_COMM_WORLD,mpierr)
     IF (me.NE.0) THEN
         ALLOCATE(Normal_aux(nnormals))
     END IF
-    CALL MPI_Bcast(Normal_aux,nnormals,MPI_REAL8,root,MPI_COMM_WORLD,mpierr) 
+    CALL broadcast_buffer(Normal_aux,MPI_COMM_WORLD)
     ALLOCATE(NORMAL_VECTORSv(nnormals/3,3)) 
     DO i=1,nnormals/3
         NORMAL_VECTORSv(i,:) = Normal_aux(3*i-2:3*i)
@@ -293,7 +294,7 @@ END SUBROUTINE Matrices_H_G
 !===============================================================================!
 SUBROUTINE Compute_H_G(nt,me,ELEMv,NORMAL_VECTORSv,H_reg,G_reg,reg,RIt_cell, &
                             RIc_cell, RI0m_cell, RIm0_cell,R00,pos_vet, size_coef_cells,C)
-    include 'mpif.h'
+    USE mpi
     INTEGER :: nelem, dof, nnos, i, reg, me, nt, sub_nt!, section  
     INTEGER, ALLOCATABLE :: scounts(:), displs(:)
     REAL(8), ALLOCATABLE :: G_reg(:,:), H_reg(:,:), NORMAL_VECTORSv(:,:)
@@ -365,10 +366,11 @@ END SUBROUTINE Compute_H_G
 SUBROUTINE Parallel_compute_H_G(reg,sub_nt,me,scounts,displs,RIt_cell,RIc_cell,RI0m_cell,&
                               RIm0_cell,R00,pos_vet,size_coef_cells,C, &
                               ELEMv,NORMAL_VECTORSv,H_reg,G_reg)
-    include 'mpif.h'
+    USE mpi
     INTEGER :: reg, me, dof, nelem, nnos, sub_nt, root=0, mpierr, World_group
-    INTEGER :: ind2, n, div, nnosv, ind1, ind4, ind5, ind_fin, i, sp, j, elem_fp, pos
-    INTEGER :: ind3, ind_ini, nnosvall, ind6, ind7, col, row
+    INTEGER :: ind2, n, div, ind1, i, sp, j, elem_fp, pos
+    INTEGER :: col, row
+    INTEGER(8) :: nnosv, ind3, ind4, ind5, ind6, ind7, ind_ini, ind_fin, ii, jj
     INTEGER :: New_group, NEWCOMM, sub_me, val
 
     INTEGER, ALLOCATABLE :: ranks(:)
@@ -382,7 +384,7 @@ SUBROUTINE Parallel_compute_H_G(reg,sub_nt,me,scounts,displs,RIt_cell,RIc_cell,R
     REAL(8) :: g_elv(27), h_elv(27)
     INTEGER, ALLOCATABLE :: vec_row(:), vec_col(:), vec_rowall(:), vec_colall(:)
     REAL(8), ALLOCATABLE :: G_regv(:), H_regv(:), G_regvall(:), H_regvall(:)
-    INTEGER, ALLOCATABLE :: scounts(:), displs(:),  scounts2(:), displs2(:) 
+    INTEGER, ALLOCATABLE :: scounts(:), displs(:)
 
     TYPE(Cell2), DIMENSION(:), ALLOCATABLE :: RIt_cell
     TYPE(Cell2), DIMENSION(:), ALLOCATABLE :: RIc_cell
@@ -449,7 +451,7 @@ SUBROUTINE Parallel_compute_H_G(reg,sub_nt,me,scounts,displs,RIt_cell,RIc_cell,R
             ALLOCATE(Subregionsv(nelem))
         END IF
         
-        CALL MPI_Bcast(Subregionsv,nelem,MPI_INTEGER,root,NEWCOMM,mpierr) 
+        CALL broadcast_buffer(Subregionsv,NEWCOMM)
             
         !---------------------------------------------------------------------------------
         ! If the number of elements is greater than the number of processors, make the
@@ -465,20 +467,17 @@ SUBROUTINE Parallel_compute_H_G(reg,sub_nt,me,scounts,displs,RIt_cell,RIc_cell,R
         ALLOCATE(ELEM_PHY_NODES_reg3(scounts(sub_me+1)))
         ALLOCATE(ELEM_PHY_NODES_reg4(scounts(sub_me+1)))
            
-        CALL MPI_SCATTERV(ELEM_PHY_NODES_reg(:,1),scounts,displs,MPI_INTEGER,ELEM_PHY_NODES_reg2, & 
-                                     scounts(sub_me+1),MPI_INTEGER,0,NEWCOMM,mpierr)
-        CALL MPI_SCATTERV(ELEM_PHY_NODES_reg(:,2),scounts,displs,MPI_INTEGER,ELEM_PHY_NODES_reg3, & 
-                                     scounts(sub_me+1),MPI_INTEGER,0,NEWCOMM,mpierr)
-        CALL MPI_SCATTERV(ELEM_PHY_NODES_reg(:,3),scounts,displs,MPI_INTEGER,ELEM_PHY_NODES_reg4, & 
-                                     scounts(sub_me+1),MPI_INTEGER,0,NEWCOMM,mpierr)
+        CALL scatter_mesh_column(ELEM_PHY_NODES_reg,1,ELEM_PHY_NODES_reg2,scounts,displs,sub_me,NEWCOMM)
+        CALL scatter_mesh_column(ELEM_PHY_NODES_reg,2,ELEM_PHY_NODES_reg3,scounts,displs,sub_me,NEWCOMM)
+        CALL scatter_mesh_column(ELEM_PHY_NODES_reg,3,ELEM_PHY_NODES_reg4,scounts,displs,sub_me,NEWCOMM)
         
         ! Sending PHY_NODES_reg to all processors
         IF (sub_me.NE.0) THEN
             ALLOCATE(PHY_NODES_reg2(nnos),PHY_NODES_reg3(nnos),PHY_NODES_reg4(nnos))  
         END IF  
-        CALL MPI_Bcast(PHY_NODES_reg2,nnos,MPI_REAL8,root,NEWCOMM,mpierr)
-        CALL MPI_Bcast(PHY_NODES_reg3,nnos,MPI_REAL8,root,NEWCOMM,mpierr)
-        CALL MPI_Bcast(PHY_NODES_reg4,nnos,MPI_REAL8,root,NEWCOMM,mpierr)
+        CALL broadcast_buffer(PHY_NODES_reg2,NEWCOMM)
+        CALL broadcast_buffer(PHY_NODES_reg3,NEWCOMM)
+        CALL broadcast_buffer(PHY_NODES_reg4,NEWCOMM)
 
         ALLOCATE(ELEM_PHY_NODES_regv(scounts(sub_me+1),3))
         ELEM_PHY_NODES_regv(:,1) = ELEM_PHY_NODES_reg2
@@ -497,10 +496,10 @@ SUBROUTINE Parallel_compute_H_G(reg,sub_nt,me,scounts,displs,RIt_cell,RIc_cell,R
         div = 1 ! division counter for nnos
 1       n = nnos_el*scounts(div)
 
-        nnosv = (n*dof)*(nnos_el*scounts(sub_me+1)*dof)
+        nnosv = INT(n,8)*dof*nnos_el*scounts(sub_me+1)*dof
         ALLOCATE(G_regv(nnosv),H_regv(nnosv))
-        ALLOCATE(vec_row(n*nnos_el*scounts(sub_me+1)))
-        ALLOCATE(vec_col(n*scounts(sub_me+1)))
+        ALLOCATE(vec_row(INT(n,8)*nnos_el*scounts(sub_me+1)))
+        ALLOCATE(vec_col(INT(n,8)*scounts(sub_me+1)))
             
         ind1 = ind2 + 1
         ind2 = ind2 + n
@@ -561,77 +560,21 @@ SUBROUTINE Parallel_compute_H_G(reg,sub_nt,me,scounts,displs,RIt_cell,RIc_cell,R
             END DO
         END DO
         
-        ALLOCATE(scounts2(sub_nt),displs2(sub_nt))
-        
-        ! Sending vector_row to the overall in the me=0 -----------------------------------------
-        CALL MPI_ALLGATHER(ind4,1,MPI_INTEGER,scounts2,1,MPI_INTEGER,NEWCOMM,mpierr)
+        ! Pack the actual local vectors in rank order, using 64-bit global offsets.
+        CALL gather_vector(vec_row,vec_rowall,NEWCOMM)
+        CALL gather_vector(vec_col,vec_colall,NEWCOMM)
+        CALL gather_vector(G_regv,G_regvall,NEWCOMM)
+        CALL gather_vector(H_regv,H_regvall,NEWCOMM)
 
-        val = 0
-        displs2(1) = 0
-        DO i=1,sub_nt-1
-            val = val + scounts2(i)
-            displs2(i+1) = val
-        END DO
-
-        CALL MPI_REDUCE(SIZE(vec_row),nnosvall,1,MPI_INTEGER,MPI_SUM,root,NEWCOMM,mpierr)
-
-        IF (sub_me.EQ.0) THEN 
-            ALLOCATE(vec_rowall(nnosvall))
-        END IF
-
-        CALL MPI_GATHERV(vec_row,scounts2(sub_me+1),MPI_INTEGER,vec_rowall,scounts2,&
-                                       displs2,MPI_INTEGER,root,NEWCOMM,mpierr)
-
-        ! Sending vector_col to the overall in the me=0 -----------------------------------------
-        CALL MPI_ALLGATHER(ind5,1,MPI_INTEGER,scounts2,1,MPI_INTEGER,NEWCOMM,mpierr)
-            
-        val = 0
-        displs2(1) = 0
-        DO i=1,sub_nt-1
-            val = val + scounts2(i)
-            displs2(i+1) = val
-        END DO
-
-        CALL MPI_REDUCE(SIZE(vec_col),nnosvall,1,MPI_INTEGER,MPI_SUM,root,NEWCOMM,mpierr)
-            
-        IF (sub_me.EQ.0) THEN 
-            ALLOCATE(vec_colall(nnosvall))
-        END IF
-
-        CALL MPI_GATHERV(vec_col,scounts2(sub_me+1),MPI_INTEGER,vec_colall,scounts2,&
-                                       displs2,MPI_INTEGER,root,NEWCOMM,mpierr)
-
-        ! Sending vector G_regv and H_regv to the overall G and H in the me=0 --------------------
-        CALL MPI_ALLGATHER(ind_fin,1,MPI_INTEGER,scounts2,1,MPI_INTEGER,NEWCOMM,mpierr)
-            
-        val = 0
-        displs2(1) = 0
-        DO i=1,sub_nt-1
-            val = val + scounts2(i)
-            displs2(i+1) = val
-        END DO
-
-        CALL MPI_REDUCE(nnosv,nnosvall,1,MPI_INTEGER,MPI_SUM,root,NEWCOMM,mpierr)
-
-        IF (sub_me.EQ.0) THEN 
-            ALLOCATE(G_regvall(nnosvall))
-            ALLOCATE(H_regvall(nnosvall))
-        END IF
-
-        CALL MPI_GATHERV(G_regv,scounts2(sub_me+1),MPI_REAL8,G_regvall,scounts2,&
-                                       displs2,MPI_REAL8,root,NEWCOMM,mpierr)
-        CALL MPI_GATHERV(H_regv,scounts2(sub_me+1),MPI_REAL8,H_regvall,scounts2,&
-                                       displs2,MPI_REAL8,root,NEWCOMM,mpierr)
-        !------------------------------------------------------------------------------------------
         ! Fill matrices H_reg and G_reg in the me=0
         IF (sub_me.EQ.0) THEN
             ind7 = 0
-            DO i=1,SIZE(vec_colall)
+            DO ii=1,SIZE(vec_colall,KIND=8)
 
-                col = vec_colall(i)
+                col = vec_colall(ii)
                     
-                DO j=3*i-2,3*i
-                    row = vec_rowall(j)
+                DO jj=3*ii-2,3*ii
+                    row = vec_rowall(jj)
                         
                     ind6 = ind7 + 1
                     ind7 = ind7 + nnos_el*dof
@@ -643,8 +586,6 @@ SUBROUTINE Parallel_compute_H_G(reg,sub_nt,me,scounts,displs,RIt_cell,RIc_cell,R
             END DO 
             DEALLOCATE(G_regvall,H_regvall,vec_rowall,vec_colall)         
         END IF
-
-        DEALLOCATE(scounts2,displs2)
         !------------------------------------------------------------------------------------------
 
         IF (div.LE.sub_nt-1) THEN

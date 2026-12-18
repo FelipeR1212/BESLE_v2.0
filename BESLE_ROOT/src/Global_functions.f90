@@ -6,7 +6,6 @@
 MODULE Global_functions
 !-------------------------------------------------------------------------------!
 USE Global_variables
-!USE mpi
 USE omp_lib
 !-------------------------------------------------------------------------------!
 CONTAINS
@@ -357,13 +356,14 @@ SUBROUTINE Inv_matrix(Matrix,Matrix2)
 END SUBROUTINE Inv_matrix
 !===============================================================================!
 SUBROUTINE Matmul_parallel(nt1,me1,Matrix_A,Matrix_B,Matrix_C,NEWCOMM1)
+    USE BESLE_MPI, ONLY: broadcast_buffer
     
-	include 'mpif.h'
+	USE mpi
     INTEGER :: nt1, me1
     REAL(8), ALLOCATABLE :: Matrix_A(:,:) ,Matrix_B(:,:) ,Matrix_C(:,:)  
     
     INTEGER, ALLOCATABLE :: scounts(:), displs(:), scounts_B(:), displs_B(:)
-    INTEGER :: factor2, factor4, m, n, sub_nt, val, NEWCOMM1, size_mat_A
+    INTEGER :: factor2, factor4, m, n, sub_nt, val, NEWCOMM1
     REAL(8) :: factor1, factor3, nelem_real
 
     INTEGER :: root=0, mpierr, World_group, New_group, NEWCOMM, sub_me, i
@@ -444,10 +444,10 @@ SUBROUTINE Matmul_parallel(nt1,me1,Matrix_A,Matrix_B,Matrix_C,NEWCOMM1)
             ALLOCATE(mat_A(scounts(n),NFB))
             IF (sub_me.EQ.0) THEN
                 mat_A = Matrix_A(row_i_A:row_f_A,:)
-				size_mat_A = SIZE(mat_A)
+
             END IF
-			CALL MPI_Bcast(size_mat_A,1,MPI_INTEGER,root,NEWCOMM,mpierr)
-            CALL MPI_Bcast(mat_A,size_mat_A,MPI_REAL8,root,NEWCOMM,mpierr)
+
+            CALL broadcast_buffer(mat_A,NEWCOMM)
 
             ! Result = mat_A * sub_mat_B
             ALLOCATE(sub_mat_C(scounts(n),scounts_B(sub_me+1)))
@@ -611,7 +611,8 @@ SUBROUTINE Par_Div_32(nt_sub, n_A, scounts, displs)
 END SUBROUTINE Par_Div_32
 !===============================================================================!
 SUBROUTINE Matmul_parallel2(nt,me,Matrix_A,Matrix_B,Matrix_C)
-    include 'mpif.h'
+    USE BESLE_MPI, ONLY: broadcast_buffer
+    USE mpi
     INTEGER :: nt, me
     REAL(8), ALLOCATABLE :: Matrix_A(:,:) ,Matrix_B(:,:) ,Matrix_C(:,:)  
     
@@ -692,7 +693,7 @@ SUBROUTINE Matmul_parallel2(nt,me,Matrix_A,Matrix_B,Matrix_C)
                 mat_A = Matrix_A(row_i_A:row_f_A,:)
             END IF
 
-            CALL MPI_Bcast(mat_A,SIZE(mat_A),MPI_REAL8,root,NEWCOMM,mpierr)
+            CALL broadcast_buffer(mat_A,NEWCOMM)
 
             ! Result = mat_A * sub_mat_B
             ALLOCATE(sub_mat_C(scounts(n),scounts(sub_me+1)))
@@ -739,164 +740,27 @@ SUBROUTINE Matmul_parallel2(nt,me,Matrix_A,Matrix_B,Matrix_C)
 
 END SUBROUTINE Matmul_parallel2
 !===============================================================================!
-SUBROUTINE Distr_mat2(sub_nt,sub_me,NEWCOMM,scounts,displs,NFA,NCA, &
-                                                                    mat_A,sub_mat_A)
-    include 'mpif.h'
-    INTEGER :: sub_nt, root = 0, mpierr, sub_me, i, NEWCOMM
-    INTEGER :: status(MPI_STATUS_SIZE)
-    INTEGER :: NCA, NFA
-    INTEGER :: sub_nt2, World_group2, New_group2, NEWCOMM2, sub_me2
-    REAL(8), ALLOCATABLE :: mat_A(:,:), sub_mat_A(:,:), sub_mat_A_aux(:,:)
-    INTEGER, ALLOCATABLE :: scounts(:), displs(:)
-    INTEGER, ALLOCATABLE :: ranks(:), scounts2(:), displs2(:)
-    !----------------------------------------------------------------------------------------------
-
-    CALL MPI_BARRIER(NEWCOMM,mpierr);
-
-    ! --------------------------------------------------------------------------------
-
-    ! Submatrices A
-    
+SUBROUTINE Distr_mat2(sub_nt,sub_me,NEWCOMM,scounts,displs,NFA,NCA,mat_A,sub_mat_A)
+    USE BESLE_MPI, ONLY: column_transfer
+    INTEGER, INTENT(IN) :: sub_nt,sub_me,NEWCOMM,NFA,NCA
+    INTEGER, INTENT(IN) :: scounts(sub_nt),displs(sub_nt)
+    REAL(8), ALLOCATABLE :: mat_A(:,:),sub_mat_A(:,:)
+    IF (SUM(INT(scounts,8))/=NCA) ERROR STOP 'Invalid MPI column count'
     ALLOCATE(sub_mat_A(NFA,scounts(sub_me+1)))
-
-    ! Send blocks from 1 to sub_nt-1 to all processors -------------------------------
-    sub_nt2 = sub_nt - 1
-    CALL MPI_COMM_GROUP (NEWCOMM, World_group2, mpierr)
-        
-    ALLOCATE(ranks(sub_nt2))
-    ranks = (/(i,i=0,sub_nt2-1)/)
-      
-    CALL MPI_GROUP_INCL (World_group2, sub_nt2, ranks, New_group2, mpierr)
-    CALL MPI_COMM_CREATE (NEWCOMM, New_group2, NEWCOMM2, mpierr)
-        
-    sub_me2 = -1; sub_nt2 = -1
-
-    IF (MPI_COMM_NULL .NE. NEWCOMM2) THEN
-        CALL MPI_Comm_rank(NEWCOMM2, sub_me2, mpierr);
-        CALL MPI_Comm_size(NEWCOMM2, sub_nt2, mpierr);
-
-        ALLOCATE(scounts2(sub_nt2), displs2(sub_nt2))
-        scounts2 = scounts(1:sub_nt2)
-        displs2 = displs(1:sub_nt2)
-        !---------------------------------------------------------------------------------------------
-        ! Each contiguous column block contains NFA * scounts2 entries.
-        ! A subarray receive type would count the same block twice.
-        CALL MPI_SCATTERV(mat_A,scounts2*NFA,displs2*NFA,MPI_REAL8,sub_mat_A, &
-                                         scounts2(sub_me2+1)*NFA,MPI_REAL8,root,NEWCOMM2,mpierr)
-        
-        DEALLOCATE(ranks,scounts2, displs2)
-
-    END IF
-    
-    IF (MPI_COMM_NULL .NE. NEWCOMM2) THEN
-        CALL MPI_COMM_FREE(NEWCOMM2, mpierr)
-    END IF
-        
-    CALL MPI_Group_free(World_group2, mpierr);
-    CALL MPI_Group_free(New_group2, mpierr);
-
-    ! Send the last block to processor sub_nt ------------------------------------------
-    IF (sub_me.EQ.0) THEN
-
-        ! Fot sub_mat_A
-        ALLOCATE(sub_mat_A_aux(NFA,scounts(sub_nt)))   
-        sub_mat_A_aux = mat_A(:,displs(sub_nt)+1:displs(sub_nt)+scounts(sub_nt))
-        CALL MPI_SEND(sub_mat_A_aux, scounts(sub_nt)*NFA, MPI_REAL8, sub_nt-1, 100, NEWCOMM, mpierr ) 
-        DEALLOCATE(sub_mat_A_aux)
-
-    ELSEIF (sub_me .EQ. sub_nt-1) THEN
-
-        ! Fot sub_mat_A
-        CALL MPI_RECV(sub_mat_A, scounts(sub_nt)*NFA, MPI_REAL8, 0, 100, NEWCOMM, status, mpierr ) 
-       
-    END IF
-
-
+    CALL column_transfer(sub_mat_A,mat_A,scounts,displs,sub_me,NEWCOMM,.FALSE.)
 END SUBROUTINE Distr_mat2
 !===============================================================================!
-SUBROUTINE Join_mat2(sub_nt,sub_me,NEWCOMM,scounts,displs, sub_mat_C,mat_C)
-    include 'mpif.h'
-    INTEGER :: sub_nt, root = 0, mpierr, sub_me, i, NEWCOMM
-    
-    INTEGER :: NFC
-    
-    REAL(8), ALLOCATABLE :: sub_mat_C(:,:), mat_C(:,:), sub_mat_C_aux(:,:)
-
-    INTEGER, ALLOCATABLE :: scounts(:), displs(:)
-    INTEGER :: sub_nt2, World_group2, New_group2, NEWCOMM2, sub_me2
-    INTEGER, ALLOCATABLE :: ranks(:), scounts2(:), displs2(:)
-    INTEGER :: status(MPI_STATUS_SIZE)
-    !----------------------------------------------------------------------------------------------
-
-    CALL MPI_BARRIER(NEWCOMM,mpierr);
-
-    ! --------------------------------------------------------------------------------
-    
-    NFC = SIZE(sub_mat_C,1)      
-
-    ! --------------------------------------------------------------------------------
-
-    ! Send blocks from 1 to sub_nt-1 to all processors -------------------------------
-    sub_nt2 = sub_nt - 1
-    CALL MPI_COMM_GROUP (NEWCOMM, World_group2, mpierr)
-        
-    ALLOCATE(ranks(sub_nt2))
-    ranks = (/(i,i=0,sub_nt2-1)/)
-      
-    CALL MPI_GROUP_INCL (World_group2, sub_nt2, ranks, New_group2, mpierr)
-    CALL MPI_COMM_CREATE (NEWCOMM, New_group2, NEWCOMM2, mpierr)
-        
-    sub_me2 = -1; sub_nt2 = -1
-    
-    IF (MPI_COMM_NULL .NE. NEWCOMM2) THEN
-        CALL MPI_Comm_rank(NEWCOMM2, sub_me2, mpierr);
-        CALL MPI_Comm_size(NEWCOMM2, sub_nt2, mpierr);
-        
-        ALLOCATE(scounts2(sub_nt2), displs2(sub_nt2))
-        scounts2 = scounts(1:sub_nt2)
-        displs2 = displs(1:sub_nt2)
-        !---------------------------------------------------------------------------------------------
-                		
-		CALL MPI_GATHERV(sub_mat_C,scounts2(sub_me+1)*NFC,MPI_REAL8,mat_C, &
-                                            scounts2*NFC, displs2*NFC,MPI_REAL8,root,NEWCOMM2,mpierr)
-		  
-        !---------------------------------------------------------------------------------------------
-        DEALLOCATE(ranks,scounts2, displs2)
-
-    END IF
-    
-		
-    IF (MPI_COMM_NULL .NE. NEWCOMM2) THEN
-        CALL MPI_COMM_FREE(NEWCOMM2, mpierr)
-    END IF
-  
-    CALL MPI_Group_free(World_group2, mpierr);
-    CALL MPI_Group_free(New_group2, mpierr);
-    	
-
-    ! Send the last block to processor sub_nt ------------------------------------------
-    IF (sub_me .EQ. sub_nt-1) THEN
-        
-        CALL MPI_SEND(sub_mat_C, scounts(sub_nt)*NFC, MPI_REAL8, 0, 101, NEWCOMM, mpierr ) 
-                
-    ELSEIF (sub_me .EQ. 0) THEN
-
-        ALLOCATE(sub_mat_C_aux(NFC,scounts(sub_nt)))
-        CALL MPI_RECV(sub_mat_C_aux, scounts(sub_nt)*NFC, MPI_REAL8, sub_nt-1, 101, NEWCOMM, status, mpierr ) 
-        mat_C(:,displs(sub_nt)+1:displs(sub_nt)+scounts(sub_nt)) = sub_mat_C_aux
-        DEALLOCATE(sub_mat_C_aux)
-
-    END IF    
-
-
-
-    !-----------------------------------------------------------------------------------------------
-    
+SUBROUTINE Join_mat2(sub_nt,sub_me,NEWCOMM,scounts,displs,sub_mat_C,mat_C)
+    USE BESLE_MPI, ONLY: column_transfer
+    INTEGER, INTENT(IN) :: sub_nt,sub_me,NEWCOMM
+    INTEGER, INTENT(IN) :: scounts(sub_nt),displs(sub_nt)
+    REAL(8), ALLOCATABLE :: sub_mat_C(:,:),mat_C(:,:)
+    CALL column_transfer(sub_mat_C,mat_C,scounts,displs,sub_me,NEWCOMM,.TRUE.)
 END SUBROUTINE Join_mat2
 !===============================================================================!
 SUBROUTINE Inv_matrix5(Matrix,Matrix2,sub_me,sub_nt,NEWCOMM)
 
-	include 'mpif.h'
+	USE mpi
 
     INTEGER :: n, m1, m2,sub_me,sub_nt, mpierr,NEWCOMM
     REAL(8), ALLOCATABLE :: Matrix(:,:), Matrix2(:,:)
@@ -1003,7 +867,7 @@ END SUBROUTINE Inv_matrix5
 !===============================================================================!
 SUBROUTINE Inv_matrix6(Matrix,Matrix2,sub_me,sub_nt,NEWCOMM)
 
-	include 'mpif.h'
+	USE mpi
 
     INTEGER :: n, m1, m2,sub_me,sub_nt, mpierr,NEWCOMM
     REAL(8), ALLOCATABLE :: Matrix(:,:), Matrix2(:,:)
@@ -1110,7 +974,7 @@ END SUBROUTINE Inv_matrix6
 !===============================================================================!
 SUBROUTINE Inv_matrix7(Matrix,Matrix2,sub_me,sub_nt,NEWCOMM)
 
-	include 'mpif.h'
+	USE mpi
 
     INTEGER :: n, m1, m2,sub_me,sub_nt, mpierr,NEWCOMM
     REAL(8), ALLOCATABLE :: Matrix(:,:), Matrix2(:,:)
@@ -1217,7 +1081,7 @@ END SUBROUTINE Inv_matrix7
 !===============================================================================!
 SUBROUTINE Inv_matrix8(Matrix,Matrix2,sub_me,sub_nt,NEWCOMM)
 
-	include 'mpif.h'
+	USE mpi
 
     INTEGER :: n, m1, m2,sub_me,sub_nt, mpierr,NEWCOMM
     REAL(8), ALLOCATABLE :: Matrix(:,:), Matrix2(:,:)

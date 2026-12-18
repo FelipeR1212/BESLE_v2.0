@@ -8,10 +8,6 @@ libdir = $(topdir)/lib
 
 # Compiler
 FC = mpif90 
-# HERE WE GET THE ACTUAL COMPILER VERSION
-FC_VERSION := $(shell $(FC) -dumpversion)
-FC_MAJOR := $(word 1, $(subst ., ,$(FC_VERSION)))
-
 include $(topdir)/Makefile.inc
 
 LIBMUMPS_COMMON = $(libdir)/libmumps_common$(PLAT)$(LIBEXT)
@@ -22,10 +18,6 @@ LIBDMUMPS = $(libdir)/libdmumps$(PLAT)$(LIBEXT) $(LIBMUMPS_COMMON)
 OPTF = -O3 -ffast-math -Dintel_ -DALLOW_NON_INIT 
 
 FLAGS1 = -g -O0 -fbounds-check -fopenmp -fimplicit-none -fopenmp #-fdefault-integer-8
-
-ifeq ($(shell [ $(FC_MAJOR) -ge 10 ] && echo yes),yes)
-    FLAGS1 += -fallow-argument-mismatch
-endif
 
 FLAGS2 =  -Waliasing -Wsurprising -fPIC -fno-range-check#-Wall -pedantic -Wextra 
 FCFLAGS = $(FLAGS1) $(FLAGS2) 
@@ -41,8 +33,9 @@ fix: $(PROGRAMS) move2
 Model_inputs.o Set_parameters.o: private OPTF += -fno-fast-math
 Model_inputs.o: Global_variables.o
 Set_parameters.o: Model_inputs.o
+Global_functions.o: BESLE_MPI.o Global_variables.o
 
-BESLE: Global_variables.o Model_inputs.o Set_parameters.o Global_functions.o Input.o Failure_Analysis.o Discretization.o BC_Module.o Int_points.o Fourier_Coefficients.o DRM.o Comp_H_G.o Vectors_b.o General_Matrices.o General_Sparce_Vectors.o Module_Solver.o Response_D_T.o Response_S_S.o Homogenization.o Output.o
+BESLE: Global_variables.o Model_inputs.o Set_parameters.o BESLE_MPI.o Global_functions.o Input.o Failure_Analysis.o Discretization.o BC_Module.o Int_points.o Fourier_Coefficients.o DRM.o Comp_H_G.o Vectors_b.o General_Matrices.o General_Sparce_Vectors.o Module_Solver.o Response_D_T.o Response_S_S.o Homogenization.o Output.o
 
 # Building prog from prog.o; $^ (GNU extension) is
 %: %.o

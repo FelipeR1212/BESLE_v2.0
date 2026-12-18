@@ -11,6 +11,7 @@ if(POLICY CMP0169)
 endif()
 
 option(BESLE_BUILD_SOLVER_TESTS "Build the small MPI solver probes" OFF)
+option(BESLE_FAST_MATH "Use GNU fast math outside debug builds" ON)
 option(BESLE_BUILD_MAIN "Build the main MPI BESLE solver" ON)
 option(BESLE_BUILD_AUXILIARIES "Build Material, General and Polycrystal tools" ON)
 set(BESLE_VORO_SOURCE_DIR "" CACHE PATH "Existing Voro++ source directory")
@@ -32,6 +33,7 @@ if(BESLE_BUILD_MAIN)
         BESLE_ROOT/src/Global_variables.f90
         BESLE_ROOT/src/Model_inputs.f90
         BESLE_ROOT/src/Set_parameters.f90
+        BESLE_ROOT/src/BESLE_MPI.f90
         BESLE_ROOT/src/Global_functions.f90
         BESLE_ROOT/src/Input.f90
         BESLE_ROOT/src/Failure_Analysis.f90
@@ -69,27 +71,21 @@ if(BESLE_BUILD_MAIN)
         set_source_files_properties(BESLE_ROOT/src/Set_parameters.f90
             BESLE_ROOT/src/Model_inputs.f90 PROPERTIES COMPILE_OPTIONS "-fno-fast-math")
         target_compile_options(BESLE PRIVATE
-            -O3
-            -ffast-math
+            "$<$<CONFIG:Debug>:-g;-O0;-Wall;-fcheck=bounds;-fbacktrace;-finit-real=snan;-finit-integer=-99999;-ffpe-trap=invalid,zero,overflow>"
+            "$<$<NOT:$<CONFIG:Debug>>:-O3>"
+            "$<$<AND:$<NOT:$<CONFIG:Debug>>,$<BOOL:${BESLE_FAST_MATH}>>:-ffast-math>"
             -fimplicit-none
             -fno-range-check
-            -fallow-argument-mismatch
         )
     endif()
 
     if(BESLE_BUILD_SOLVER_TESTS)
+        # Test the optional source without shipping it in the installed executable.
+        set(PROBE_SOURCES ${BESLE_SOURCES})
+        list(REMOVE_ITEM PROBE_SOURCES BESLE_ROOT/src/BESLE.f90)
         add_executable(solver-probe
-            BESLE_ROOT/src/Global_variables.f90
-            BESLE_ROOT/src/Global_functions.f90
-            BESLE_ROOT/src/Model_inputs.f90
-            BESLE_ROOT/src/Set_parameters.f90
-            BESLE_ROOT/src/Int_points.f90
-            BESLE_ROOT/src/Failure_Analysis.f90
-            BESLE_ROOT/src/Discretization.f90
-            BESLE_ROOT/src/BC_Module.f90
-            BESLE_ROOT/src/Input.f90
-            BESLE_ROOT/src/Module_Solver.f90
-            BESLE_ROOT/src/Response_S_S.f90
+            ${PROBE_SOURCES}
+            BESLE_ROOT/src/Cohesive_process.f90
             tests/solver/probe.f90
         )
         set_target_properties(solver-probe PROPERTIES
@@ -101,7 +97,7 @@ if(BESLE_BUILD_MAIN)
         )
         if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
             target_compile_options(solver-probe PRIVATE
-                -fimplicit-none -fno-range-check -fallow-argument-mismatch -fbounds-check
+                -fimplicit-none -fno-range-check -fbounds-check
             )
         endif()
     endif()

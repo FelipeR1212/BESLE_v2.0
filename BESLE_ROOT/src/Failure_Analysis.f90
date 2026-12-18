@@ -8,7 +8,6 @@ MODULE Failure_Analysis
 !-------------------------------------------------------------------------------!
 USE Global_variables
 USE Global_functions
-!USE mpi
 !-------------------------------------------------------------------------------!
 CONTAINS
 !===============================================================================!
@@ -260,7 +259,7 @@ SUBROUTINE Read_TSL
 END SUBROUTINE Read_TSL
 !===============================================================================!
 SUBROUTINE Local_fields(nt,me,time,step)
-	include 'mpif.h'
+	USE mpi
     
 	INTEGER :: nt,me, mpierr, root=0, step
     REAL(8) :: t1, t2, duration, time

@@ -38,11 +38,10 @@ PROGRAM Main
     USE Failure_Analysis
     USE Output
     
-    !USE mpi
     !USE omp_lib
 
+    USE mpi
     IMPLICIT NONE
-    include 'mpif.h'
     REAL(8) :: t1, t2, duration, global
     INTEGER :: me,nt,mpierr
 

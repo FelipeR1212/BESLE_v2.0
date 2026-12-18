@@ -26,3 +26,33 @@ cd "$out"
 test "$(grep -c 'STEP :' BESLE.log)" = 1
 test -s Results/Results_1.vtk
 echo "PASS: bounds-checked first transient step using automatic OpenBLAS"
+
+# Diagnostic builds use identical inputs, BLAS dispatch and MPI sizes on this
+# machine. Keep differences visible without changing the release tolerances.
+cd - > /dev/null
+repo="$PWD"
+suffix=""
+if [[ -f build/bin/BESLE.exe ]]; then suffix=.exe; fi
+for trial in strict debug; do
+  trial_dir="$repo/validation/solver/$trial"
+  mkdir -p "$trial_dir/"{OOC,Results}
+  cp -R "$out/Mesh" "$out/Material" "$out/BESLE.nml" "$trial_dir/"
+  config=Release
+  if [[ "$trial" == debug ]]; then config=Debug; fi
+  cmake -S . -B "build-$trial" -G Ninja -DCMAKE_BUILD_TYPE="$config" -DBESLE_BUILD_AUXILIARIES=OFF \
+    -DBESLE_FAST_MATH=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON "${flags[@]}"
+  cmake --build "build-$trial" --parallel 2 --target BESLE > "$trial_dir/build.log" 2>&1 || {
+    tail -90 "$trial_dir/build.log"; exit 1; }
+  cp "build-$trial/compile_commands.json" "$trial_dir/"
+  (
+    cd "$trial_dir"
+    "$mpi" -n 2 "$repo/build-$trial/bin/BESLE$suffix" > BESLE.log 2>&1 || { tail -70 BESLE.log; exit 1; }
+    test "$(grep -c 'STEP :' BESLE.log)" = 1
+    test -s Results/Results_1.vtk
+  )
+  python3 tools/compare_vtk.py "$out/Results" "$trial_dir/Results" --rtol 1e-6 --atol 1e-9 \
+    --max-relative-l2 1e-10 > "$trial_dir/comparison.json" || {
+    echo "::warning::First-step VTK differs for $trial. Inspect comparison.json before accepting numerical equivalence."
+  }
+  cat "$trial_dir/comparison.json"
+done

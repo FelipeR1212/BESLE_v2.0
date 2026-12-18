@@ -8,13 +8,12 @@ MODULE Int_points
 !-------------------------------------------------------------------------------!
 USE Global_variables
 USE Global_functions
-!USE mpi
 !-------------------------------------------------------------------------------!
 CONTAINS
 !===============================================================================!
 SUBROUTINE Integration_Points(me,time)
 
-    include 'mpif.h'
+    USE mpi
     INTEGER :: i, cont, j,ii,jj
     INTEGER, PARAMETER :: ngp=4
     INTEGER :: V_divisions(3)

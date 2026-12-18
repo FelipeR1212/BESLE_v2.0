@@ -9,14 +9,15 @@ USE Global_variables
 USE Set_parameters
 USE General_Sparce_Vectors
 USE Response_D_T
-USE Module_Solver
+USE Module_Solver, ONLY: Solver_MUMPS
+USE Vectors_b, ONLY: b_update
 !-------------------------------------------------------------------------------!
 CONTAINS
 !===============================================================================!
 SUBROUTINE Iterative_process(me,nt,step,time)
 	
+	USE mpi
 	IMPLICIT NONE
-    INCLUDE 'mpif.h'
 
 	INTEGER :: me, step, mpierr, root=0, nt
 	REAL(8) :: ts6, ts8, ts7, ts9
@@ -71,12 +72,21 @@ SUBROUTINE Iterative_process(me,nt,step,time)
 	!---------------------------------------------------------------------------------
     t2 = MPI_Wtime() 
     duration = t2-t1
-    CALL MPI_REDUCE(duration,time,1,MPI_DOUBLE_PRECISION,MPI_MAX,0,MPI_COMM_WORLD,mpierr);
-    CALL MPI_Bcast(time,1,MPI_DOUBLE_PRECISION,root,MPI_COMM_WORLD,mpierr)
+    CALL Cohesive_elapsed(duration,time)
     !---------------------------------------------------------------------------------
 	
 
 END SUBROUTINE Iterative_process
+!===============================================================================!
+SUBROUTINE Cohesive_elapsed(duration,time)
+    USE mpi
+    IMPLICIT NONE
+    REAL(8), INTENT(IN) :: duration
+    REAL(8), INTENT(OUT) :: time
+    INTEGER :: mpierr
+    CALL MPI_REDUCE(duration,time,1,MPI_DOUBLE_PRECISION,MPI_MAX,0,MPI_COMM_WORLD,mpierr)
+    CALL MPI_Bcast(time,1,MPI_DOUBLE_PRECISION,0,MPI_COMM_WORLD,mpierr)
+END SUBROUTINE Cohesive_elapsed
 !===============================================================================!
 SUBROUTINE New_cohesive_matrices
 

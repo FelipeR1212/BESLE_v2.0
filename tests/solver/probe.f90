@@ -4,7 +4,7 @@ program solver_probe
     use Global_variables, only: C_tot, ELEM_GEO_NODES_global, PHY_NODES_global, &
         Displacement, Traction, dNda_i, N_total, nzA, S_E, scounts_A, b
     use Response_S_S, only: gradient_u, strain_t
-    use Global_functions, only: Distr_mat2
+    use Global_functions, only: Distr_mat2, Join_mat2
     use Module_Solver, only: Solver_MUMPS, MUMPS_Abort
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     implicit none
@@ -19,6 +19,8 @@ program solver_probe
         error stop 'Run with two MPI ranks'
     select case (mode)
     case ('normal')
+        call layout_checks()
+        call cohesive_checks()
         if (rank == 0) then
             call simple_shear()
             call tetrahedron()
@@ -175,6 +177,72 @@ contains
         print *, 'PASS: fixed base and traction-free sloping face'
     end subroutine
 
+    subroutine layout_checks()
+        use BESLE_MPI, only: chunk_entries,window_layout,gather_vector,broadcast_buffer
+        integer(8), parameter :: big=2147483648_8, blocksize=chunk_entries
+        integer(8) :: limits(0:4)
+        integer :: lens(4),disp(4)
+        integer, allocatable :: ix(:),iy(:)
+        real(8), allocatable :: v(:),w(:)
+        limits = [0_8,big-3,big-3,big+2,big+blocksize+5]
+        call window_layout(limits,big-4,blocksize,lens,disp)
+        if (any(lens/=[1,0,5,int(blocksize)-6]) .or. any(disp/=[0,0,1,6])) error stop 'Large window'
+        call window_layout(limits,big+blocksize,5_8,lens,disp)
+        if (any(lens/=[0,0,0,5]) .or. any(disp/=0)) error stop 'Large remainder'
+        allocate(ix(rank*3),v(rank*3))
+        if (rank==1) then
+            ix=[17,19,23]
+            v=[0.125d0,0.375d0,1.5d0]
+        end if
+        call gather_vector(ix,iy,MPI_COMM_WORLD)
+        call gather_vector(v,w,MPI_COMM_WORLD)
+        if (rank==0) then
+            if (any(iy/=[17,19,23]) .or. any(w/=[0.125d0,0.375d0,1.5d0])) error stop 'Empty root'
+        else
+            deallocate(iy,w)
+            allocate(iy(3),w(3))
+        end if
+        call broadcast_buffer(iy,MPI_COMM_WORLD)
+        call broadcast_buffer(w,MPI_COMM_WORLD)
+        if (any(iy/=[17,19,23]) .or. any(w/=[0.125d0,0.375d0,1.5d0])) error stop 'Packed broadcast'
+        if (rank==0) print *, 'PASS: 64-bit windows, empty ranks and packed broadcasts'
+    end subroutine
+
+    subroutine cohesive_checks()
+        use Cohesive_process, only: Cohesive_elapsed, New_cohesive_matrices
+        use Global_variables, only: Interfaces, ELEM, El_reg, Cohesive, Transient
+        real(8) :: elapsed
+        integer :: k
+        call Cohesive_elapsed(0.125d0+rank,elapsed)
+        if (elapsed/=1.125d0) error stop 'Lost fractional MPI time'
+        if (rank/=0) return
+        Transient=0
+        allocate(Interfaces(2,20),ELEM(2,14),El_reg(2,8),Cohesive(2))
+        Interfaces=0
+        ELEM=0
+        El_reg=0
+        Interfaces(1,2:5)=[1,2,1,2]
+        Interfaces(2,2:5)=[2,1,2,1]
+        Interfaces(:,18)=1
+        Interfaces(:,10)=1
+        El_reg(:,2)=1
+        do k=1,2
+            allocate(Cohesive(k)%H_local(9,9),Cohesive(k)%G_local(9,9))
+            Cohesive(k)%alloc=0
+            Cohesive(k)%H_local=k*1.d0
+            Cohesive(k)%G_local=k*10.d0
+        end do
+        do k=1,2
+            call New_cohesive_matrices()
+            if (any(Cohesive(1)%H_cohe/=1.d0)) error stop 'Unexpected first cohesive H'
+            if (any(Cohesive(2)%H_cohe(:,1)/=2.d0) .or. any(Cohesive(2)%H_cohe(:,2)/=0.d0)) error stop 'Paired H'
+            if (any(Cohesive(2)%G_cohe(:,1)/=-20.d0) .or. any(Cohesive(2)%G_cohe(:,2)/=2.d0)) error stop 'Paired G'
+            if (any(Cohesive(1)%G_cohe(:,1)/=10.d0) .or. any(Cohesive(1)%G_cohe(:,2)/=0.d0)) error stop 'Lower G'
+        end do
+        deallocate(Interfaces,ELEM,El_reg,Cohesive)
+        print *, 'PASS: optional cohesive H/G assembly, separation, rebuild and MPI double timing'
+    end subroutine
+
     subroutine scatter_columns()
         integer, allocatable :: counts(:), offsets(:)
         real(8), allocatable :: full(:,:), part(:,:)
@@ -221,6 +289,16 @@ contains
         end do
         call MPI_Allreduce(good,total,1,MPI_INTEGER,MPI_SUM,comm,ierr)
         if (total /= n*n) error stop 'Truncated or misplaced column block'
+        if (rank==0) full=-1.d0
+        call Join_mat2(nproc,rank,comm,counts,offsets,part,full)
+        if (rank==0) then
+            do j=1,n
+                do i=1,n
+                    if (full(i,j)/=real((j-1)*n+i,8)) error stop 'Large join changed a value'
+                end do
+            end do
+            print *, 'PASS: large Join_mat2',total,'values',8_8*total,'bytes'
+        end if
         if (rank == 0) print *, 'PASS: large Distr_mat2',total,'values',8_8*total,'bytes'
     end subroutine
 
@@ -228,6 +306,10 @@ contains
         ! Exact duplicate rows trigger a numerical singularity without exhausting RAM.
         real(8) :: elapsed
         N_total = 2
+        block
+            use Global_variables, only: nreg
+            nreg=1
+        end block
         nzA = 4_8
         if (rank == 0) then
             allocate(b(2,1), S_E(1), scounts_A(1))

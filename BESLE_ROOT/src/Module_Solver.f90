@@ -8,19 +8,20 @@
       USE Global_functions
 
       ! 512 MiB at most for REAL(8), below the MS-MPI message size limit.
-      INTEGER(8), PARAMETER, PRIVATE :: chunk_entries = 67108864_8
+      USE BESLE_MPI, ONLY: chunk_entries
+      PRIVATE :: chunk_entries
 
       CONTAINS
 
       SUBROUTINE Solver_MUMPS(me,nt,time,reuse,keep)
 
+      USE mpi
       IMPLICIT NONE
-      INCLUDE 'mpif.h'
       INCLUDE 'dmumps_struc.h'
       TYPE (DMUMPS_STRUC), SAVE :: mumps_par
       LOGICAL, OPTIONAL, INTENT(IN) :: reuse, keep
       LOGICAL :: solve_only, keep_factors
-      INTEGER IERR, I
+      INTEGER IERR, I, working_host
       !REAL(8), ALLOCATABLE :: b(:,:), A_values(:)
       !INTEGER, ALLOCATABLE :: rows_A(:), columns_A(:)
 
@@ -57,18 +58,20 @@
       	   WRITE (*,*) '     -- Define a communicator for the package.'
       END IF
 !  Initialize an instance of the package
-!  for L U factorization (sym = 0, with working host)
-
-      IF (me.EQ.0) THEN
-      	   WRITE (*,*) '     -- Initialize an instance of the package'
-      	   WRITE (*,*) '     -- for L U factorization (sym = 0, with no working host).'
+! Input remains distributed over ranks 1..nt-1. For static interface
+! problems the host also participates in factorization, with zero local
+! entries. All ranks must agree on PAR before initializing DMUMPS.
+      working_host = 0
+      IF (me==0) THEN
+        IF (Transient==0 .AND. nreg>1) working_host = 1
+        WRITE (*,*) '     -- Initialize an instance of the package'
+        WRITE (*,'(A,I0)') ' MUMPS working host (PAR): ',working_host
       END IF
-
+      CALL MPI_Bcast(working_host,1,MPI_INTEGER,0,MPI_COMM_WORLD,IERR)
       mumps_par%WRITE_PROBLEM = 'A_values'
-
       mumps_par%JOB = -1
       mumps_par%SYM = 0
-      mumps_par%PAR = 0
+      mumps_par%PAR = working_host
 
       CALL DMUMPS(mumps_par)
       IF (mumps_par%INFOG(1).LT.0) THEN
@@ -128,8 +131,11 @@
 
 	  END IF
 
-	  IF ( mumps_par%MYID .GT. 0 ) THEN
-    	ALLOCATE(mumps_par%IRN_loc(mumps_par%NNZ_loc) )
+      IF (me==0 .AND. working_host==1) THEN
+        mumps_par%NNZ_loc = 0_8
+        ALLOCATE(mumps_par%IRN_loc(1),mumps_par%JCN_loc(1),mumps_par%A_loc(1))
+      ELSE IF (me/=0) THEN
+        ALLOCATE( mumps_par%IRN_loc(mumps_par%NNZ_loc) )
 		ALLOCATE(mumps_par%JCN_loc(mumps_par%NNZ_loc) )
 		ALLOCATE(mumps_par%A_loc(mumps_par%NNZ_loc) )
 	  END IF
@@ -203,7 +209,7 @@
       	   WRITE (*,*) '     -- Deallocate user data.'
       END IF
 
-	  IF ( mumps_par%MYID .GT. 0 ) THEN
+	  IF (me/=0 .OR. mumps_par%PAR==1) THEN
 	  	DEALLOCATE( mumps_par%IRN_loc )
       	DEALLOCATE( mumps_par%JCN_loc )
       	DEALLOCATE( mumps_par%A_loc   )
@@ -242,8 +248,8 @@
 !     INFOG(1) is identical on all processes, so every rank calls MPI_ABORT.
       SUBROUTINE MUMPS_Abort(me,job,infog1,infog2)
       USE, INTRINSIC :: iso_fortran_env, ONLY: output_unit
+      USE mpi
       IMPLICIT NONE
-      INCLUDE 'mpif.h'
       INTEGER :: me, job, infog1, infog2, ierr
       IF (me.EQ.0) THEN
         WRITE(*,*) ' '
@@ -267,8 +273,8 @@
 
 !     Use 64-bit offsets and a bounded default-integer count per MPI call.
       SUBROUTINE Send_int_chunks(buf,n,dest,tag)
+      USE mpi
       IMPLICIT NONE
-      INCLUDE 'mpif.h'
       INTEGER(8) :: n, i0, nc
       INTEGER :: buf(*), dest, tag, ierr
       i0 = 1
@@ -280,8 +286,8 @@
       END SUBROUTINE Send_int_chunks
 
       SUBROUTINE Recv_int_chunks(buf,n,src,tag)
+      USE mpi
       IMPLICIT NONE
-      INCLUDE 'mpif.h'
       INTEGER(8) :: n, i0, nc
       INTEGER :: buf(*), src, tag, ierr, status(MPI_STATUS_SIZE)
       i0 = 1
@@ -293,8 +299,8 @@
       END SUBROUTINE Recv_int_chunks
 
       SUBROUTINE Send_real_chunks(buf,n,dest,tag)
+      USE mpi
       IMPLICIT NONE
-      INCLUDE 'mpif.h'
       INTEGER(8) :: n, i0, nc
       REAL(8) :: buf(*)
       INTEGER :: dest, tag, ierr
@@ -307,8 +313,8 @@
       END SUBROUTINE Send_real_chunks
 
       SUBROUTINE Recv_real_chunks(buf,n,src,tag)
+      USE mpi
       IMPLICIT NONE
-      INCLUDE 'mpif.h'
       INTEGER(8) :: n, i0, nc
       REAL(8) :: buf(*)
       INTEGER :: src, tag, ierr, status(MPI_STATUS_SIZE)

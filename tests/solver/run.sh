@@ -23,6 +23,9 @@ mkdir -p "$out/probe/OOC"
   test "$(grep -c 'WARNING: the volume computed' normal.log)" = 1
   OMPI_MCA_rmaps_base_oversubscribe=1 "$mpi" -n 8 "$bin/solver-probe$suffix" wide | tee wide.log
   grep -q 'PASS: large Distr_mat2' wide.log
+  grep -q 'PASS: large Join_mat2' wide.log
+  grep -q 'PASS: 64-bit windows' normal.log
+  grep -q 'PASS: optional cohesive' normal.log
   grep -q 'WARNING: the volume computed.*-1.6667E-01' normal.log
   if "$mpi" -n 2 "$bin/solver-probe$suffix" singular > singular.log 2>&1; then
     echo "The singular system returned success" >&2

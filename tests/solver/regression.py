@@ -14,6 +14,7 @@ from tempfile import TemporaryDirectory
 from check_cases import measure
 from check_static import field
 from group_cases import build, cube
+from runtime_inventory import case_record, inventory
 
 HERE = Path(__file__).resolve().parent
 REF = HERE / "reference"
@@ -204,6 +205,9 @@ def run(installed, temp):
             (root / name).parent.mkdir(exist_ok=True, parents=True)
             shutil.copyfile(Path("BESLE_ROOT") / name, root / name)
     report = {"binary_sha256": hashlib.sha256(exe.read_bytes()).hexdigest(), "cases": {}, "errors": {}}
+    env["OPENBLAS_VERBOSE"] = "2"
+    runtime = {"host": inventory(exe, installed), "cases": {}}
+    (output / "runtime.json").write_text(json.dumps(runtime, indent=2)+"\n")
     for ranks in ((2, 4, 8) if installed else (4, 8)):
         cases = CASES + FACES if installed or ranks == 4 else ()
         if ranks == 8:
@@ -232,6 +236,10 @@ def run(installed, temp):
                 print("FAIL", key, str(error), flush=True)
                 report["errors"][key] = str(error)
             finally:
+                runtime["cases"][key] = case_record(folder, ranks, installed, env)
+                if not runtime["cases"][key]["observed_kernels"]:
+                    print(f"::warning::No observed OpenBLAS kernel for {key}.")
+                (output / "runtime.json").write_text(json.dumps(runtime, indent=2)+"\n")
                 for name in ("BESLE.nml", "BESLE-used.nml", "BESLE.log", "console.log"):
                     if (folder / name).exists():
                         shutil.copyfile(folder / name, dest / name)

@@ -76,3 +76,6 @@ python3 tools/compare_vtk.py "$base/strict/Results" "$base/fast/Results" --rtol 
     test -s "$base/comparison.json"
     echo "::warning::Near-face integration VTK exceeds tolerances. Inspect integration/comparison.json."
   }
+
+# Isolate bounds checks, optimizer flags and BLAS dispatch on this host.
+source tests/solver/check_dispatch.sh

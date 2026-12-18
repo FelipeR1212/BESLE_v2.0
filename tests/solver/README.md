@@ -196,6 +196,20 @@ It saves logs, comparison results and exact compile commands. Two Release
 builds also run a 10 x 10 x 1 mm integration control at subdivision 16
 with and without fast math. This tests the existing integration method.
 
+The dispatch folder separates the effect of bounds checking from changes
+to fast math. For the same full-load first step it records ordinary Release
+and strict Release on automatic and fixed Sandybridge kernels, and compares
+strict Release to Debug. A separate forced Haswell run is gated on CPU support
+for AVX2 and FMA. An incomplete run is a diagnostic failure and the installed
+application keeps its automatic kernel. Retain the exit codes, solver logs,
+host details, binary hashes and comparison reports together.
+
+The reference runs store runtime.json with the CPU, the MPI launcher, linked
+libraries or packaged DLLs, the installed Microsoft MPI file version on
+Windows, and a record per case. A requested kernel and a kernel reported
+by OpenBLAS are different data. An empty observed list means the kernel
+could not be confirmed. The thread counts are environment settings.
+
 Unpack the artifacts independently. Use the installed packaging-tests folder
 for each of the two matching P0 configurations. The General directory should
 contain general-linux and general-windows. To recompute the numerical review,

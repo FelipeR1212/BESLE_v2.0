@@ -59,6 +59,38 @@ profile. Keep the original pre-extension binary versus current Release
 results in `baseline/*/migration.json` for the transient cases. These
 comparisons measure the combined change in sources and arithmetic.
 
+## Installer checks for compilation and CPU selection
+
+The installer job checks every solver compile command in the same build
+directory that supplies the package. It compares the SHA-256 of the Release
+binary, staged copy, manifest entry and installed executable. See
+`packaging-tests/corrected/release-profile.json` and `compile_commands.json`.
+A separate solver job can produce a different binary. Never use its checksum
+as the identity of the installed executable.
+
+On the installed host, the quick launcher repeats the half-load case with
+2, 4 and 8 MPI ranks. Each pair uses the same installed binary, a single
+numerical thread per rank and the same input. One run permits automatic
+OpenBLAS selection. The other requests Sandybridge for this validation
+only. Logs must identify the selected kernel. The seven within-host
+comparisons, the host inventory and hashes are under
+`packaging-tests/corrected/half-load`. The offline numerical review also
+compares the two-rank results to the corresponding Linux outputs. A
+difference outside either tolerance blocks the numerical review. A
+successful build by itself cannot certify these results.
+
+## P2 displacement reference
+
+Use `python tests/solver/p2_face.py path/to/Results.vtk` on the original
+192-triangle cube with displacement scale one. The report distinguishes
+the 144 initial-face samples, the 25 distinct positions, the area integral
+over 32 triangles, and the maximum. It also lists each selection obtainable
+by narrowing a distance threshold below the largest deformed X coordinate
+within the loaded face. The sample mean retains the original 4.926 micrometre
+target and 0.5 percent tolerance. The other measurements are diagnostic.
+Keep the reference file and its exact extraction procedure with any
+decision to revise the target.
+
 ## Existing local evidence
 
 Before uploading this branch, a Linux legacy-build/reference run and the

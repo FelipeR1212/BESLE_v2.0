@@ -6,6 +6,7 @@ from statistics import fmean
 import sys
 
 from check_static import field
+from p2_face import measure_face
 
 
 def measure(file, length=0.01):
@@ -36,6 +37,9 @@ def measure(file, length=0.01):
                     selected = [d[0] for p, d in zip(x, u) if x_max-p[0] < 10.0**(-exp)]
                     masks[f"1e-{exp}"] = dict(samples=len(selected), mean_m=fmean(selected))
                 result["deformed_x_max_masks_m"] = masks
+                result["initial_face"] = measure_face(tokens, x, u)
+                if not math.isclose(result["initial_face"]["sampled_mean_m"], result["ux"], abs_tol=1.e-18):
+                    raise ValueError("Inconsistent loaded-face selection in P2")
     for i, name in enumerate(("s11", "s22", "s33", "s23", "s13", "s12")):
         result[name] = fmean(row[i] for row in stress)
     result["e12"] = fmean(row[5] for row in strain)

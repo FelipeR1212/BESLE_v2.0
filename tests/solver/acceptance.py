@@ -101,10 +101,62 @@ def installed_checks(root, checks):
     return data.get("binary_sha256")
 
 
+def trial_pairs():
+    for ranks in (2, 4, 8):
+        yield f"fixed-{ranks}", f"auto-{ranks}"
+    for mode in ("fixed", "auto"):
+        for ranks in (4, 8):
+            yield f"{mode}-2", f"{mode}-{ranks}"
+
+
+def installed_profiles(folder, linux, binary, checks):
+    from check_profiles import check
+    root = folder / "corrected"
+    record, commands = root / "release-profile.json", root / "compile_commands.json"
+    profile = dict(status="missing")
+    if record.is_file() and commands.is_file():
+        data = json.loads(record.read_text())
+        verified = check(root, "strict", 22)
+        ok = (data["profile"] == "strict" and binary and
+              data["sha256"] == dict.fromkeys(("build", "stage", "installed", "manifest"), binary) and
+              data["units"] == sorted(verified) and
+              data["command_sha256"] == hashlib.sha256(commands.read_bytes()).hexdigest())
+        profile = dict(status="passed" if ok else "failed", units=len(verified))
+    checks["package/profile"] = profile
+    bench = root / "half-load"
+    log = bench / "summary.json"
+    if not log.is_file():
+        checks["installed-kernel/provenance"] = dict(status="missing")
+        return
+    data = json.loads(log.read_text())
+    keys = {item for pair in trial_pairs() for item in pair}
+    good = binary and data["host"]["binary"]["sha256"] == binary and set(data["cases"]) == keys
+    for key in sorted(keys):
+        run = data["cases"].get(key, {})
+        saved = (("nml", "BESLE.nml"), ("effective", "Results/run_parameters.txt"), ("vtk", "Results/Results_1.vtk"))
+        for label, path in saved:
+            file = bench / key / path
+            if not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest() != (run.get(label) or {}).get("sha256"):
+                good = False
+        mode, ranks = key.split("-")
+        actual = run.get("observed_kernels", [])
+        expected = "automatic" if mode == "auto" else "Sandybridge"
+        if (run.get("mpi_processes") != int(ranks) or run.get("requested_kernel") != expected or
+                len(actual) != 1 or (mode == "fixed" and actual != [expected]) or
+                run.get("threads") != dict.fromkeys(("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"), "1")):
+            good = False
+    checks["installed-kernel/provenance"] = dict(status="passed" if good else "failed")
+    for left, right in trial_pairs():
+        checks[f"installed-kernel/{left}-vs-{right}"] = compare(bench/left/"Results", bench/right/"Results", 1)
+    for mode, ref in (("auto", "auto-blas"), ("fixed", "half")):
+        checks[f"installed-kernel/linux-vs-{mode}"] = compare(linux/ref/"Results", bench/f"{mode}-2"/"Results", 1)
+
+
 def evaluate(inputs):
     checks={}
     ref=inputs.package/"reference"
     binary=installed_checks(ref,checks)
+    installed_profiles(inputs.package, inputs.linux, binary, checks)
     for n in (4,8):
         checks[f"three-regions/2-vs-{n}"]=compare(ref/"n2/multireg_tension/Results",
                                                   ref/f"n{n}/multireg_tension/Results",1)

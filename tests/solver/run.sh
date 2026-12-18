@@ -16,6 +16,7 @@ unset BESLE_CONFIG_FILE BESLE_MAX_STEPS
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 python3 tests/solver/test_compare_vtk.py
 python3 tests/solver/test_acceptance.py
+python3 tests/solver/test_installed_profile.py
 
 mkdir -p "$out/probe/OOC"
 (

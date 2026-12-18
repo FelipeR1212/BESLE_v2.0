@@ -12,6 +12,8 @@ from check_cases import check_configured
 from check_constraints import check as check_constraints, fields
 from check_inputs import settings
 from group_cases import build
+from installed_profile import verify as verify_profile
+from installed_dispatch import check as check_dispatch
 
 
 def checksum_entry(row):
@@ -48,6 +50,7 @@ def verify_package(app, evidence):
         raise ValueError("Version or commit mismatch")
     if '$version = "2.1.1"' not in (app / "run-besle.ps1").read_text(encoding="utf-8"):
         raise ValueError("Launcher version mismatch")
+    verify_profile(Path("build"), staged.parent, app, evidence, files[Path("BESLE.exe")])
     record = dict(version=version, verified_files=len(files), directory=str(app),
                   amd64=sorted(p.name for p in files if p.parent == Path(".") and
                                p.suffix.lower() in (".exe", ".dll")))
@@ -154,6 +157,7 @@ def check(app, temp):
                     raise ValueError(f"Archived file differs: {file}")
     (evidence / "exit-codes.json").write_text(json.dumps(status, indent=2) + "\n")
     validate(evidence)
+    check_dispatch(app, temp, evidence, env, run)
 
 
 if __name__ == "__main__":

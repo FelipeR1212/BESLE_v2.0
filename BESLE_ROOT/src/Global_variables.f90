@@ -231,7 +231,7 @@ MODULE Global_variables
     END TYPE Cell13
     TYPE(Cell13), DIMENSION(:), ALLOCATABLE :: S_E  
 
-	INTEGER, ALLOCATABLE :: rows_G(:), rows_V(:)
+	INTEGER(8), ALLOCATABLE :: rows_G(:), rows_V(:)
 	INTEGER(8), ALLOCATABLE :: scounts_G(:), scounts_V(:)
 	INTEGER(8), ALLOCATABLE :: scounts_A(:)
 	INTEGER(8), ALLOCATABLE :: displs_G(:), displs_V(:)

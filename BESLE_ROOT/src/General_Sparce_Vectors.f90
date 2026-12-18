@@ -11,6 +11,25 @@ USE Vectors_b
 !-------------------------------------------------------------------------------!
 CONTAINS
 !===============================================================================!
+SUBROUTINE trim_partition(blocks,offsets,nnz)
+    INTEGER(8), INTENT(INOUT) :: blocks(:)
+    INTEGER(8), INTENT(IN) :: offsets(:), nnz
+    blocks = MIN(blocks,MAX(0_8,nnz-offsets))
+    IF (SUM(blocks)/=nnz) ERROR STOP 'Inconsistent sparse block lengths'
+END SUBROUTINE trim_partition
+
+SUBROUTINE complete_rows(rows,nnz)
+    ! Empty CSR rows repeat the next offset. A zero pointer would also
+    ! discard the preceding non-empty row during multiplication.
+    INTEGER(8), INTENT(INOUT) :: rows(:)
+    INTEGER(8), INTENT(IN) :: nnz
+    INTEGER(8) :: k
+    rows(SIZE(rows,KIND=8)) = nnz+1
+    DO k=SIZE(rows,KIND=8)-1,1,-1
+        IF (rows(k)==0) rows(k) = rows(k+1)
+    END DO
+END SUBROUTINE complete_rows
+
 SUBROUTINE Final_Sparce_Vectors(ts1,step,nt)
 
     INTEGER::t0,t1,rate, t2,t3, rate2, step, nt
@@ -20,7 +39,7 @@ SUBROUTINE Final_Sparce_Vectors(ts1,step,nt)
 
     INTEGER :: ndf, cf, i, col_blocks, nel_reg, j, dof, k, reg
     INTEGER :: element, ci, ini_col, nelem
-    INTEGER :: cf2, ci2, ci3, cf3, nint_reg, n_rows
+    INTEGER :: cf2, ci2, ci3, cf3, nint_reg
     INTEGER :: fi2, fi3, ind, ii, pos, fi !, cont_A
     INTEGER :: cont_V, cont_G, el_I
 
@@ -31,7 +50,7 @@ SUBROUTINE Final_Sparce_Vectors(ts1,step,nt)
 	INTEGER(8), ALLOCATABLE :: s_A_aux(:), s_G_aux(:), s_V_aux(:)  
 	INTEGER(8), ALLOCATABLE :: displs_A(:) 
 	INTEGER(8) :: nzA_loc, nzG_loc, nzV_loc, n_A, n_G, n_V
-	INTEGER(8) :: ndofs_reg1, ndofs_reg2, val1, nt_sub
+	INTEGER(8) :: ndofs_reg1, ndofs_reg2, val1, nt_sub, n_rows
 
 	TYPE Cell12	
 	INTEGER, ALLOCATABLE :: col_A_aux(:), col_G_aux(:), col_V_aux(:)
@@ -103,11 +122,11 @@ SUBROUTINE Final_Sparce_Vectors(ts1,step,nt)
     DO i=1,nreg
 
         nel_reg = El_reg(i,1)
-        ndofs_reg1 = nel_reg + El_reg(i,7) + El_reg(i,8) 
+        ndofs_reg1 = INT(nel_reg,8) + El_reg(i,7) + El_reg(i,8)
         n_V = n_V + ndofs_reg1**2 
 
         nint_reg = Int_reg(i,2)
-        ndofs_reg2 = nint_reg + El_reg(i,7) + El_reg(i,8)       
+        ndofs_reg2 = INT(nint_reg,8) + El_reg(i,7) + El_reg(i,8)
         n_G = n_G + (ndofs_reg2*ndofs_reg1)
 
     END DO
@@ -163,9 +182,9 @@ SUBROUTINE Final_Sparce_Vectors(ts1,step,nt)
 	! A and G are filled sequentially. Avoid touching the unused tail.
     ! Only entries within the final scounts are sent or multiplied.
 
-	n_rows = N_total+1+val1
+	n_rows = INT(N_total,8)+1+val1
 	
-	DO i=1,nt_sub
+	DO i=1,nt-1
 
 		ALLOCATE(S_E_aux(i)%A_aux(s_A_aux(i))) ! A_aux
 		ALLOCATE(S_E_aux(i)%col_A_aux(s_A_aux(i))) ! columns_Aaux
@@ -179,8 +198,8 @@ SUBROUTINE Final_Sparce_Vectors(ts1,step,nt)
 		! Matrix [V] Body forces or transient analyses
     	IF ((Bodyforces.EQ.1).OR.(Transient.EQ.1)) THEN
 			
-			ALLOCATE(S_E_aux(i)%V_aux(s_A_aux(i))) ! V_aux			
-			ALLOCATE(S_E_aux(i)%col_V_aux(s_A_aux(i))) ! columns_Vaux		
+			ALLOCATE(S_E_aux(i)%V_aux(s_V_aux(i)))
+			ALLOCATE(S_E_aux(i)%col_V_aux(s_V_aux(i)))
 			
 			S_E_aux(i)%V_aux = 0.d0
 			S_E_aux(i)%col_V_aux = 0
@@ -715,50 +734,26 @@ SUBROUTINE Final_Sparce_Vectors(ts1,step,nt)
 	
 	ALLOCATE(S_E(nt_sub)) 
     
-    ! Transfer allocated storage without copying the triplets. The final
-    ! worker may have fewer entries than the original upper bound.
-    s_A_aux(nt_sub) = s_A_aux(nt_sub) - (n_A-nzA)
-    s_G_aux(nt_sub) = s_G_aux(nt_sub) - (n_G-nzG)
-    DO i=1,nt_sub
+    ! Dropping small entries can leave several empty workers, not just one.
+    CALL trim_partition(s_A_aux,displs_A,nzA)
+    CALL trim_partition(s_G_aux,displs_G,nzG)
+    CALL complete_rows(rows_G,nzG)
+    IF (Bodyforces==1 .OR. Transient==1) THEN
+        CALL trim_partition(s_V_aux,displs_V,nzV)
+        CALL complete_rows(rows_V,nzV)
+    END IF
+    DO i=1,nt-1
         CALL MOVE_ALLOC(S_E_aux(i)%A_aux, S_E(i)%At)
         CALL MOVE_ALLOC(S_E_aux(i)%col_A_aux, S_E(i)%col_A)
         CALL MOVE_ALLOC(S_E_aux(i)%row_A_aux, S_E(i)%row_A)
         CALL MOVE_ALLOC(S_E_aux(i)%G_aux, S_E(i)%G_t)
         CALL MOVE_ALLOC(S_E_aux(i)%col_G_aux, S_E(i)%col_G)
+        IF (Bodyforces==1 .OR. Transient==1) THEN
+            CALL MOVE_ALLOC(S_E_aux(i)%V_aux, S_E(i)%V_t)
+            CALL MOVE_ALLOC(S_E_aux(i)%col_V_aux, S_E(i)%col_V)
+        END IF
     END DO
 
-	rows_G(fi2+1) = nzG + 1
-
-    ! Matrix V --------------------------------------------------
-    IF ((Bodyforces.EQ.1).OR.(Transient.EQ.1)) THEN
-        
-		DO i=1,nt_sub-1
-
-			ALLOCATE(S_E(i)%V_t(s_V_aux(i)))
-			S_E(i)%V_t = S_E_aux(i)%V_aux
-			DEALLOCATE(S_E_aux(i)%V_aux)
-
-			ALLOCATE(S_E(i)%col_V(s_V_aux(i)))
-			S_E(i)%col_V = S_E_aux(i)%col_V_aux
-			DEALLOCATE(S_E_aux(i)%col_V_aux)		
-
-		END DO
-
-		val1 = n_V-nzV
-		s_V_aux(nt_sub) = s_V_aux(nt_sub) - val1
-
-		ALLOCATE(S_E(nt_sub)%V_t(s_V_aux(nt_sub)))
-		S_E(nt_sub)%V_t = S_E_aux(nt_sub)%V_aux(1:s_V_aux(nt_sub))
-		DEALLOCATE(S_E_aux(nt_sub)%V_aux)
-
-		ALLOCATE(S_E(nt_sub)%col_V(s_V_aux(nt_sub)))
-		S_E(nt_sub)%col_V = S_E_aux(nt_sub)%col_V_aux(1:s_V_aux(nt_sub))
-		DEALLOCATE(S_E_aux(nt_sub)%col_V_aux)
-
-		rows_V(fi3+1) = nzV + 1
-
-    END IF 
-    
     ! -------------------------------------------------------------------------
 	! final size vectors
 

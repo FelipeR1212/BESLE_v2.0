@@ -178,3 +178,45 @@ against the same native solver and MS-MPI. It covers selector parsing,
 a valid calculation, preservation of prior results, missing input files,
 invalid process counts and a custom result directory. This check runs from
 the build tree. Installer acceptance is a separate packaging step.
+
+### MPI, sparse matrices and numerical acceptance
+
+The solver and its probes use the Fortran MPI module. The optional
+Cohesive_process source is linked only in the probe. Its two-rank test
+exercises the paired static H/G blocks, a separating component, a second
+assembly and fractional elapsed times. This does not qualify a full nonlinear
+cohesive simulation for distribution. The eight-rank wide test transfers
+269,485,056 doubles in both directions, with rebased displacements and
+messages of at most 512 MiB. The small controls cover empty ranks, offsets
+above 32 bits, sparse triplets and multiplication across empty rows.
+
+The bounds test also builds a strict Release solver and a Debug solver with
+bounds checks, signaling NaNs, integer sentinels and floating-point traps.
+It saves logs, comparison results and exact compile commands. Two Release
+builds also run a 10 x 10 x 1 mm integration control at subdivision 16
+with and without fast math. This tests the existing integration method.
+
+Unpack the artifacts independently. Use the installed packaging-tests folder
+for each of the two matching P0 configurations. The General directory should
+contain general-linux and general-windows. To recompute the numerical review,
+run this from the repository root with Python 3.10 or newer.
+
+~~~bash
+python3 tests/solver/acceptance.py \
+  --linux solver-linux --windows solver-windows \
+  --package current/packaging-tests --baseline previous/packaging-tests \
+  --general general --output review.json
+~~~
+
+The command returns nonzero when any scoped criterion failed or lacks
+evidence. Its numerical result alone does not authorize distribution.
+Use the independent P2 face-mean results, the complete VTK comparisons and
+P3 status alongside case execution counts. Paths refer to the extracted
+artifacts. Keep the commit and artifact hashes with the report.
+
+The full General test enables BESLE_TRACE_ASSEMBLY=1 to record two sets of
+row summaries before MUMPS, even when factorization fails. Compare console
+logs with `python3 tests/solver/compare_assembly.py linux.log windows.log`.
+Only candidates independently recovered in both partitions are listed.
+The first 4096 stored values below 1e-23 are logged for diagnosis. These
+summaries can localize pattern changes but cannot prove solution equality.

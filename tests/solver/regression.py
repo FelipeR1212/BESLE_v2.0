@@ -224,7 +224,9 @@ def run(installed, temp):
                     subprocess.run(command, cwd=folder, env=env, stdin=subprocess.DEVNULL,
                                    stdout=log, stderr=subprocess.STDOUT, check=True, timeout=540)
                 result = metrics(case, folder, ranks, installed)
-                print("PASS", key, result, flush=True)
+                if result.get("guide_mean_pass") is False:
+                    print(f"::warning::{key} ran, but its loaded-face mean failed the 0.5% P2 criterion.")
+                print("EXECUTED", key, result, flush=True)
                 report["cases"][key] = result
             except (ValueError, OSError, subprocess.SubprocessError) as error:
                 print("FAIL", key, str(error), flush=True)
@@ -237,6 +239,21 @@ def run(installed, temp):
                 if case == RAMP:
                     shutil.copytree(folder / "Groups", dest / "Groups")
                 (output / "summary.json").write_text(json.dumps(report, indent=2, allow_nan=False)+"\n")
+    p2 = {key: row["guide_mean_pass"] for key, row in report["cases"].items()
+          if "guide_mean_pass" in row}
+    expected = 6 if installed else 2
+    p2_status = "missing" if len(p2) != expected else "passed" if all(p2.values()) else "failed"
+    lines = ["### BESLE regression coverage", "",
+             f"- Execution checks passed for {len(report['cases'])} cases. Failures: {len(report['errors'])}.",
+             f"- P2 loaded-face means ({expected} expected): **{p2_status}**. Passed: {sum(p2.values())}.",
+             "- P3 full solve and cross-platform equivalence are separate checks.",
+             "- This job alone cannot approve a release. See tests/solver/acceptance.py.", ""]
+    print("\n".join(lines))
+    report["scope"] = {"P2_mean": p2_status, "P3": "not assessed", "equivalence": "not assessed"}
+    (output / "summary.json").write_text(json.dumps(report, indent=2, allow_nan=False)+"\n")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"],"a",encoding="utf-8") as f:
+            print("\n".join(lines),file=f)
     if report["errors"]:
         raise ValueError(report["errors"])
 

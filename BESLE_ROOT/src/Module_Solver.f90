@@ -21,7 +21,7 @@
       TYPE (DMUMPS_STRUC), SAVE :: mumps_par
       LOGICAL, OPTIONAL, INTENT(IN) :: reuse, keep
       LOGICAL :: solve_only, keep_factors
-      INTEGER IERR, I, working_host
+      INTEGER IERR, I
       !REAL(8), ALLOCATABLE :: b(:,:), A_values(:)
       !INTEGER, ALLOCATABLE :: rows_A(:), columns_A(:)
 
@@ -58,20 +58,11 @@
       	   WRITE (*,*) '     -- Define a communicator for the package.'
       END IF
 !  Initialize an instance of the package
-! Input remains distributed over ranks 1..nt-1. For static interface
-! problems the host also participates in factorization, with zero local
-! entries. All ranks must agree on PAR before initializing DMUMPS.
-      working_host = 0
-      IF (me==0) THEN
-        IF (Transient==0 .AND. nreg>1) working_host = 1
-        WRITE (*,*) '     -- Initialize an instance of the package'
-        WRITE (*,'(A,I0)') ' MUMPS working host (PAR): ',working_host
-      END IF
-      CALL MPI_Bcast(working_host,1,MPI_INTEGER,0,MPI_COMM_WORLD,IERR)
+      IF (me==0) WRITE (*,*) '     -- Initialize an instance of the package'
       mumps_par%WRITE_PROBLEM = 'A_values'
       mumps_par%JOB = -1
       mumps_par%SYM = 0
-      mumps_par%PAR = working_host
+      mumps_par%PAR = 0
 
       CALL DMUMPS(mumps_par)
       IF (mumps_par%INFOG(1).LT.0) THEN
@@ -99,6 +90,13 @@
           WRITE(*,*) '    -- Static interfaces: sequential MUMPS root.'
         END IF
         mumps_par%ICNTL(22) = Out_of_core
+        ! For small static interface matrices, skip asynchronous disk I/O.
+        ! This bounds only the size of a dense input, not total solver memory.
+        ! Keep explicit memory limits and the large-model out-of-core path.
+        IF (Transient==0 .AND. nreg>1 .AND. Working_memory==0) THEN
+          IF (INT(N_total,8)*N_total <= 67108864_8) mumps_par%ICNTL(22) = 0
+        END IF
+        WRITE(*,'(A,I0)') ' MUMPS out-of-core (ICNTL(22)): ',mumps_par%ICNTL(22)
         mumps_par%ICNTL(23) = 1024*Working_memory
         WRITE(*,'(A,I0)') ' MUMPS ICNTL(23) in MB (0 = automatic): ',mumps_par%ICNTL(23)
         mumps_par%ICNTL(4) = 1
@@ -108,6 +106,7 @@
 
         mumps_par%N = N_total
         mumps_par%NNZ = nzA
+        IF (nreg>1) CALL trace_assembly()
 
 		ALLOCATE( mumps_par%RHS ( mumps_par%N  ) )
 		mumps_par%RHS = b(:,1)
@@ -131,10 +130,7 @@
 
 	  END IF
 
-      IF (me==0 .AND. working_host==1) THEN
-        mumps_par%NNZ_loc = 0_8
-        ALLOCATE(mumps_par%IRN_loc(1),mumps_par%JCN_loc(1),mumps_par%A_loc(1))
-      ELSE IF (me/=0) THEN
+      IF (me/=0) THEN
         ALLOCATE( mumps_par%IRN_loc(mumps_par%NNZ_loc) )
 		ALLOCATE(mumps_par%JCN_loc(mumps_par%NNZ_loc) )
 		ALLOCATE(mumps_par%A_loc(mumps_par%NNZ_loc) )
@@ -209,7 +205,7 @@
       	   WRITE (*,*) '     -- Deallocate user data.'
       END IF
 
-	  IF (me/=0 .OR. mumps_par%PAR==1) THEN
+	  IF (me/=0) THEN
 	  	DEALLOCATE( mumps_par%IRN_loc )
       	DEALLOCATE( mumps_par%JCN_loc )
       	DEALLOCATE( mumps_par%A_loc   )
@@ -325,5 +321,68 @@
         i0 = i0 + nc
       END DO
       END SUBROUTINE Recv_real_chunks
+
+! Opt-in diagnostic for comparing large sparse patterns before factorization.
+! Report two independent partitions of the rows. Entries use one-based
+! coordinates, code = (row-1)*N + column. This diagnostic never changes A.
+      SUBROUTINE trace_assembly()
+      USE iso_fortran_env, ONLY: output_unit
+      IMPLICIT NONE
+      CHARACTER(8) :: flag
+      INTEGER :: ios, k, r, col, bucket, group, nblocks, small
+      INTEGER(8) :: j, code, count, sums, parity
+      INTEGER(8), ALLOCATABLE :: degree(:), indices(:), xor_code(:)
+      REAL(8) :: coefficient
+      flag = ' '
+      CALL GET_ENVIRONMENT_VARIABLE('BESLE_TRACE_ASSEMBLY',flag,STATUS=ios)
+      IF (ios/=0 .OR. flag/='1') RETURN
+      ! The diagnostic is for <= 100k rows. The bounded bucket sums fit int64.
+      IF (N_total>100000 .OR. nzA>2000000000_8) THEN
+          WRITE(*,*) 'Assembly trace exceeds diagnostic size limit.'
+          RETURN
+      END IF
+      ALLOCATE(degree(N_total),indices(N_total),xor_code(N_total))
+      degree=0
+      indices=0
+      xor_code=0
+      small=0
+      DO k=1,SIZE(scounts_A)
+        DO j=1,scounts_A(k)
+          r=S_E(k)%row_A(j)
+          col=S_E(k)%col_A(j)
+          code=(r-1_8)*N_total+col
+          degree(r)=degree(r)+1
+          indices(r)=indices(r)+code
+          xor_code(r)=IEOR(xor_code(r),code)
+          coefficient=S_E(k)%At(j)
+          IF (ABS(coefficient)<1.D-23) THEN
+            small=small+1
+            IF (small<=4096) WRITE(*,'(A,2(1X,I0),1X,ES24.16E3)') 'A_SMALL',r,col,coefficient
+          END IF
+        END DO
+      END DO
+      nblocks=(N_total+63)/64
+      DO group=1,2
+        DO bucket=1,nblocks
+          count=0
+          sums=0
+          parity=0
+          DO j=1,64
+            IF (group==1) THEN
+              r=INT(64*(bucket-1)+j)
+            ELSE
+              r=INT((j-1)*nblocks+bucket)
+            END IF
+            IF (r>N_total) EXIT
+            count=count+degree(r)
+            sums=sums+indices(r)
+            parity=IEOR(parity,xor_code(r))
+          END DO
+          WRITE(*,'(A,5(1X,I0))') 'A_BLOCK',group,bucket,count,sums,parity
+        END DO
+      END DO
+      WRITE(*,'(A,3(1X,I0))') 'A_END',N_total,nzA,small
+      FLUSH(output_unit)
+      END SUBROUTINE trace_assembly
 
       END MODULE Module_Solver

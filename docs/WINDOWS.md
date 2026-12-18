@@ -111,7 +111,11 @@ a ceiling of 13,312 MB **per worker** even for small models. A positive
 compile-time setting still selects `1024 * Working_memory` MB per worker.
 The log records `ICNTL(23)` and memory statistics from MUMPS. BESLE's own
 arrays also consume RAM. For workspace errors such as `-9` or `-19` review
-the workspace margin and available memory. `Out_of_core = 1` remains enabled.
+the workspace margin and available memory. With automatic workspace sizing,
+  static interface models with at most 8,192 unknowns use in-memory factors.
+  This threshold limits a dense input matrix to 512 MiB, not total memory.
+  Other cases use the configured `Out_of_core` value (default 1). Check
+  `MUMPS out-of-core (ICNTL(22))` in the log for the effective mode.
 Provide disk space in the project for out-of-core data.
 
 On linear static models the solver retains the LU factors while changing

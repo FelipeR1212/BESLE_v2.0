@@ -56,3 +56,23 @@ for trial in strict debug; do
   }
   cat "$trial_dir/comparison.json"
 done
+
+# Repeat a geometrically sensitive static test with the two Release binaries
+# on one host. Only the fast-math switch changes between these two builds.
+base="$repo/validation/solver/integration"
+for trial in fast strict; do
+  builddir=build
+  if [[ "$trial" == strict ]]; then builddir=build-strict; fi
+  python3 tests/solver/integration_control.py prepare "$base/$trial"
+  (
+    cd "$base/$trial"
+    "$mpi" -n 2 "$repo/$builddir/bin/BESLE$suffix" > BESLE.log 2>&1 || { tail -70 BESLE.log; exit 1; }
+    grep -q 'TOTAL PROCESSING TIME' BESLE.log
+  )
+  python3 tests/solver/integration_control.py measure "$base/$trial"
+done
+python3 tools/compare_vtk.py "$base/strict/Results" "$base/fast/Results" --rtol 1e-6 --atol 1e-9 \
+  --max-relative-l2 1e-10 --report "$base/comparison.json" || {
+    test -s "$base/comparison.json"
+    echo "::warning::Near-face integration VTK exceeds tolerances. Inspect integration/comparison.json."
+  }

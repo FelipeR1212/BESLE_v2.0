@@ -552,15 +552,16 @@ END SUBROUTINE MATMUL_sparse
 ! Matrix = 1 -> G and 2 -> V
 SUBROUTINE MATMUL_Mumps(var,displs,scounts,rows,vec_b,vec_c)
  
-    INTEGER :: var, n, proc, k, ncol_ini, ncol_fin, l, ind_loc, column
+    INTEGER :: var, proc, column
+    INTEGER(8) :: n, k, ncol_ini, ncol_fin, l, ind_loc
     REAL(8) :: Aij, bj, cj
     REAL(8), ALLOCATABLE :: vec_b(:,:), vec_c(:,:)
-	INTEGER, ALLOCATABLE :: rows(:)
+	INTEGER(8), ALLOCATABLE :: rows(:)
     INTEGER(8), ALLOCATABLE ::  scounts(:)
 	INTEGER(8), ALLOCATABLE :: displs(:)
     
 	
-    n = SIZE(rows)
+    n = SIZE(rows,KIND=8)
     
 	proc = 1
     DO k=1,n-1 
@@ -570,11 +571,10 @@ SUBROUTINE MATMUL_Mumps(var,displs,scounts,rows,vec_b,vec_c)
             cj = 0.d0;
             DO l=ncol_ini,ncol_fin
 	
-				IF (l.GT.(displs(proc)+scounts(proc))) THEN
-
-					proc = proc + 1
-				
-				END IF
+				DO WHILE (l > displs(proc)+scounts(proc))
+                    proc = proc + 1
+                    IF (proc > SIZE(scounts)) ERROR STOP 'Sparse vector partition exhausted'
+                END DO
 
 				ind_loc = l - displs(proc) ! local position
 

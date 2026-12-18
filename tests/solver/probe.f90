@@ -19,6 +19,7 @@ program solver_probe
         error stop 'Run with two MPI ranks'
     select case (mode)
     case ('normal')
+        call sparse_checks()
         call layout_checks()
         call cohesive_checks()
         if (rank == 0) then
@@ -175,6 +176,50 @@ contains
         if (BC_elem(4,1) /= 0 .or. any(BC_elem(4,2:18:2) /= 1.d0) .or. &
             any(BC_elem(4,3:19:2) /= 0.d0)) error stop 'Sloping face is not traction free'
         print *, 'PASS: fixed base and traction-free sloping face'
+    end subroutine
+
+    subroutine sparse_checks()
+        use General_Matrices, only: MakeSparse
+        use General_Sparce_Vectors, only: trim_partition, complete_rows
+        use Vectors_b, only: MATMUL_Mumps
+        use Global_functions, only: Par_Div
+        integer(8), allocatable :: counts(:), offsets(:), row(:)
+        integer(8) :: n, workers
+        integer, allocatable :: ir(:), ic(:)
+        real(8), allocatable :: matrix(:,:), data(:), x(:,:), y(:,:)
+        if (rank/=0) return
+        allocate(matrix(2,3))
+        matrix = reshape([0.d0,1.d0,2.d0,1.d-24,0.d0,3.d0],[2,3])
+        call MakeSparse(matrix,ir,ic,data,n)
+        if (n/=3 .or. allocated(matrix)) error stop 'Sparse extent'
+        if (any(ir/=[1,2,2]) .or. any(ic/=[2,1,3]) .or. any(data/=[2.d0,1.d0,3.d0])) error stop 'Triplets'
+        allocate(row(4),counts(4),offsets(4))
+        workers=4
+        n=1
+        call Par_Div(workers,n,counts,offsets)
+        if (any(counts/=[1,0,0,0]) .or. any(offsets/=[0,1,1,1])) error stop 'Empty tail'
+        n=12000000001_8
+        call Par_Div(workers,n,counts,offsets)
+        call trim_partition(counts,offsets,3000000001_8)
+        if (any(counts/=[3000000000_8,1_8,0_8,0_8])) error stop '64-bit count trimming'
+        row=[1_8,0_8,3000000001_8,0_8]
+        call complete_rows(row,3000000005_8)
+        if (any(row/=[1_8,3000000001_8,3000000001_8,3000000006_8])) error stop '64-bit row pointer'
+        row=[1,0,3,0]
+        call complete_rows(row,3_8)
+        counts=[1,2,0,0]
+        offsets=[0,1,3,3]
+        allocate(S_E(4),x(3,1),y(3,1))
+        S_E(1)%G_t=[2.d0]
+        S_E(1)%col_G=[1]
+        S_E(2)%G_t=[3.d0,5.d0]
+        S_E(2)%col_G=[2,3]
+        x(:,1)=[4.d0,5.d0,6.d0]
+        y=-1.d0
+        call MATMUL_Mumps(1,offsets,counts,row,x,y)
+        if (any(y(:,1)/=[23.d0,0.d0,30.d0])) error stop 'Sparse product near empty row'
+        deallocate(S_E)
+        print *, 'PASS: sparse triplets, 64-bit offsets, empty row and worker tails'
     end subroutine
 
     subroutine layout_checks()

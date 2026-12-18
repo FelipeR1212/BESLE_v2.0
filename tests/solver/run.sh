@@ -15,6 +15,7 @@ fi
 unset BESLE_CONFIG_FILE BESLE_MAX_STEPS
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 python3 tests/solver/test_compare_vtk.py
+python3 tests/solver/test_acceptance.py
 
 mkdir -p "$out/probe/OOC"
 (
@@ -24,6 +25,7 @@ mkdir -p "$out/probe/OOC"
   OMPI_MCA_rmaps_base_oversubscribe=1 "$mpi" -n 8 "$bin/solver-probe$suffix" wide | tee wide.log
   grep -q 'PASS: large Distr_mat2' wide.log
   grep -q 'PASS: large Join_mat2' wide.log
+  grep -q 'PASS: sparse triplets' normal.log
   grep -q 'PASS: 64-bit windows' normal.log
   grep -q 'PASS: optional cohesive' normal.log
   grep -q 'WARNING: the volume computed.*-1.6667E-01' normal.log

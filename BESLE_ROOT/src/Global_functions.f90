@@ -531,14 +531,18 @@ END SUBROUTINE Phy_to_Geo
 !===============================================================================!
 SUBROUTINE Par_Div(nt_sub, n_A, scounts, displs)
 
-	INTEGER :: i
+	INTEGER(8) :: i
 	INTEGER(8) :: m, n, n_A, val, nt_sub
 	INTEGER(8), ALLOCATABLE :: scounts(:)
 	INTEGER(8), ALLOCATABLE :: displs(:)
 	
 	m = n_A/nt_sub;
     
-    IF (MOD(n_A,nt_sub).EQ.0) THEN
+    IF (n_A < nt_sub) THEN
+        ! Assemblers fill block 1 first. Empty workers must follow the data.
+        scounts = 0
+        scounts(1:n_A) = 1
+    ELSE IF (MOD(n_A,nt_sub).EQ.0) THEN
     	scounts = n_A/(nt_sub);
     ELSE    	
         n = n_A - m*(nt_sub-1);
@@ -1273,6 +1277,11 @@ SUBROUTINE connectivity_plot_disp(Field)
 END SUBROUTINE connectivity_plot_disp
 !===============================================================================!
 SUBROUTINE Check_Size(nt)
+    USE mpi, ONLY: MPI_Abort, MPI_COMM_WORLD
+    USE iso_fortran_env, ONLY: output_unit
+    INTEGER :: ierr
+    ! Preserve the original 70% threshold without overflowing 2**31.
+    INTEGER(8), PARAMETER :: entry_limit = INT(0.7D0*REAL(HUGE(0),8),8)
 
 	INTEGER:: nt
     INTEGER ::i, nel_reg,dof=3
@@ -1294,11 +1303,11 @@ SUBROUTINE Check_Size(nt)
 		DO i=1,nreg
 
 		    nel_reg = El_reg(i,1)
-		    ndofs_reg1 = nel_reg + El_reg(i,7) + El_reg(i,8) 
+		    ndofs_reg1 = INT(nel_reg,8) + El_reg(i,7) + El_reg(i,8)
 		    n_V = n_V + ndofs_reg1**2 
 
 		    nint_reg = Int_reg(i,2)
-		    ndofs_reg2 = nint_reg + El_reg(i,7) + El_reg(i,8)       
+		    ndofs_reg2 = INT(nint_reg,8) + El_reg(i,7) + El_reg(i,8)
 		    n_G = n_G + (ndofs_reg2*ndofs_reg1)
 
 		END DO
@@ -1323,20 +1332,21 @@ SUBROUTINE Check_Size(nt)
 		
 		max_size = MAXVAL(s_A_aux)
 
-		IF (max_size .GT. (2**31-1)*0.7) THEN
+		IF (max_size .GT. entry_limit) THEN
 
 			WRITE(*,*) "   THE PROBLEM EXCEEDS THE MAXIMUM NUMBER OF POSSIBLE DEGREES OF FREEDOM"
 			WRITE(*,*) ""
 			
 			DO i=1,nt-1
-				val = s_A_aux(i)-INT((2**31-1)*0.7)
+				val = s_A_aux(i)-entry_limit
 				WRITE(*,'(A15,I4,A20,I14)') "Rank: ",i-1, "Additional DOF: ", val
 
 
 			END DO
 			WRITE(*,*) ""
 
-			call exit(123)
+			FLUSH(output_unit)
+            CALL MPI_Abort(MPI_COMM_WORLD,123,ierr)
 
 		END IF
 
@@ -1363,20 +1373,21 @@ SUBROUTINE Check_Size(nt)
 
 		max_size = MAXVAL(s_A_aux)
 
-		IF (max_size .GT. (2**31-1)*0.7) THEN
+		IF (max_size .GT. entry_limit) THEN
 
-			WRITE(*,*) "   THE PROBLEM EXCEEDS THE MAXIMUM NUMBER OF POSIBLE DEGREES OF FREEDOM"
+			WRITE(*,*) "   THE PROBLEM EXCEEDS THE MAXIMUM NUMBER OF POSSIBLE DEGREES OF FREEDOM"
 			WRITE(*,*) ""
 			
 			DO i=1,nt-1
-				val = s_A_aux(i)-INT((2**31-1)*0.7)
+				val = s_A_aux(i)-entry_limit
 				WRITE(*,'(A15,I4,A20,I14)') "Rank: ",i-1, "Additional DOF: ", val
 
 
 			END DO
 			WRITE(*,*) ""
 
-			call exit(123)
+			FLUSH(output_unit)
+            CALL MPI_Abort(MPI_COMM_WORLD,123,ierr)
 
 		END IF
 

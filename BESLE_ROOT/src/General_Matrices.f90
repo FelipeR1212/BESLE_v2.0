@@ -19,7 +19,7 @@ SUBROUTINE Final_Arrays_1D(ts1,nt)
     INTEGER :: reg, nelem, dof
     REAL(8), ALLOCATABLE :: H_reg(:,:), G_reg(:,:), A(:,:)
 
-    INTEGER :: n
+    INTEGER(8) :: n
     INTEGER, ALLOCATABLE :: rowind(:), colind(:)!, ja_aux2(:), ia_aux2(:)
     REAL(8), ALLOCATABLE :: acoo(:)!, acsr_aux2(:)
 
@@ -86,30 +86,17 @@ SUBROUTINE Final_Arrays_1D(ts1,nt)
 		! Par_Div(threads, vector_size, scounts)
 		CALL Par_Div(nt_sub, nzA, scounts_A, displs_A) ! A_values		
 
-		DO i=1,nt_sub-1
-
-			ALLOCATE(S_E(i)%At(scounts_A(i)))
-			S_E(i)%At = acoo(displs_A(i)+1:displs_A(i+1))
-			
-			ALLOCATE(S_E(i)%col_A(scounts_A(i)))
-			S_E(i)%col_A = colind(displs_A(i)+1:displs_A(i+1))
-
-			ALLOCATE(S_E(i)%row_A(scounts_A(i)))
-			S_E(i)%row_A = rowind(displs_A(i)+1:displs_A(i+1))
-
-		END DO
-
-		ALLOCATE(S_E(nt_sub)%At(scounts_A(nt_sub)))
-		S_E(i)%At = acoo(displs_A(nt_sub)+1:displs_A(nt_sub)+scounts_A(nt_sub))
-
-		ALLOCATE(S_E(nt_sub)%col_A(scounts_A(nt_sub)))
-		S_E(i)%col_A = colind(displs_A(nt_sub)+1:displs_A(nt_sub)+scounts_A(nt_sub))
-
-		ALLOCATE(S_E(nt_sub)%row_A(scounts_A(nt_sub)))
-		S_E(i)%row_A = rowind(displs_A(nt_sub)+1:displs_A(nt_sub)+scounts_A(nt_sub))
-
-        
-		DEALLOCATE(acoo,colind,rowind,displs_A)
+        DO i=1,nt-1
+            BLOCK
+                INTEGER(8) :: first, last
+                first = displs_A(i)+1
+                last = displs_A(i)+scounts_A(i)
+                S_E(i)%At = acoo(first:last)
+                S_E(i)%col_A = colind(first:last)
+                S_E(i)%row_A = rowind(first:last)
+            END BLOCK
+        END DO
+        DEALLOCATE(acoo,colind,rowind,displs_A)
 
 
         CALL SYSTEM_CLOCK(t1)       ! Time counter stopped
@@ -121,41 +108,27 @@ END SUBROUTINE Final_Arrays_1D
 !===============================================================================!
 SUBROUTINE MakeSparse(A,rowind,colind,acoo,cont)
 
-REAL(8), ALLOCATABLE::acoo(:)
-INTEGER, ALLOCATABLE::rowind(:),colind(:)
+    REAL(8), ALLOCATABLE :: A(:,:), acoo(:)
+    INTEGER, ALLOCATABLE :: rowind(:), colind(:)
+    INTEGER(8) :: cont, entries
+    INTEGER :: ii, jj
 
-INTEGER :: ii, jj, cont, mm, nn
-        
-REAL(8), ALLOCATABLE :: val_aux(:), A(:,:)       
-INTEGER, ALLOCATABLE :: i_row_aux(:),j_col_aux(:)
-
-mm = SIZE(A,1); nn = SIZE(A,2)
-
-cont = 0
-
-ALLOCATE( val_aux(mm*nn), i_row_aux(mm*nn), j_col_aux(mm*nn) )
-val_aux = 0.d0; i_row_aux = 0; j_col_aux = 0
-
-DO ii = 1,mm
-    DO jj = 1,nn
-        IF (ABS(A(ii,jj)) .GE. 1E-20) THEN 
-            cont = cont + 1
-            val_aux(cont) = A(ii,jj)
-            i_row_aux(cont) = ii
-            j_col_aux(cont) = jj   
-        END IF
+    ! Avoid both the 32-bit mm*nn product and a second dense triplet copy.
+    ! Keep the legacy cutoff and row-major traversal unchanged.
+    entries = COUNT(ABS(A) >= 1E-20,KIND=8)
+    ALLOCATE(acoo(entries),rowind(entries),colind(entries))
+    cont = 0
+    DO ii=1,SIZE(A,1)
+        DO jj=1,SIZE(A,2)
+            IF (ABS(A(ii,jj)) >= 1E-20) THEN
+                cont = cont+1
+                acoo(cont) = A(ii,jj)
+                rowind(cont) = ii
+                colind(cont) = jj
+            END IF
+        END DO
     END DO
-END DO
-
-ALLOCATE( acoo(cont), rowind(cont), colind(cont) )
-acoo = 0.d0; rowind = 0; colind = 0
-
-acoo = val_aux(1:cont)
-rowind = i_row_aux(1:cont)
-colind = j_col_aux(1:cont)
-
-DEALLOCATE(val_aux,i_row_aux,j_col_aux,A)
-    
+    DEALLOCATE(A)
 END SUBROUTINE MakeSparse
 !===============================================================================!
 SUBROUTINE MakeCSR(nrow, nnz, rowind, colind, acoo, rowcsr, colcsr, acsr)

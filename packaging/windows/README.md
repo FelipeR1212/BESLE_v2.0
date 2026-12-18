@@ -80,7 +80,10 @@ successful Quick test cannot determine capacity for this model.
 - **Memory.** More MPI processes can require more total memory. MUMPS error
   -13 indicates an allocation failure. Try two processes or a smaller mesh.
   Check disk space for out-of-core files. MUMPS sizes its workspace
-  automatically. Working_memory and Out_of_core are compile-time options.
+  automatically. With that setting, static interface models of up to 8,192
+  unknowns use in-memory factors. This does not bound total memory use.
+  Other cases retain the configured Out_of_core setting. Check ICNTL(22)
+  in the log. Working_memory and Out_of_core are compile-time options.
 - **Constraints.** For MUMPS error -10 check for rigid-body motion and
   missing constraints. After an error, inspect the log before rerunning.
 - **Thin plates.** This build does not include the proposed near-singular

@@ -66,7 +66,8 @@ END SUBROUTINE Strain_Stress
 !===============================================================================!
 SUBROUTINE constraint_elements
 
-    INTEGER :: nelem, i, j, type_bc, disp_val, element, ii, size_v, pos1, pos2
+    INTEGER :: nelem, i, j, type_bc, element, ii, size_v, pos1, pos2
+    REAL(8) :: disp_val
     INTEGER, ALLOCATABLE :: Vector1(:), Vector2(:)
 
     IF (nreg.EQ.1) THEN

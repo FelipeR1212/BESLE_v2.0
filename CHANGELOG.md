@@ -2,6 +2,11 @@
 
 ## Windows 2.1.1 (in development)
 
+- Use `-O3 -fno-fast-math -ffp-contract=off` for the GNU Fortran solver.
+  Reject old fast-math caches and prevent installation of the diagnostic
+  binary. Compare Release with Debug, checked bounds and matched historical
+  builds on both platforms. Keep direct migration differences in the reports.
+
 ### Memory and regression tests
 
 - Check the Microsoft MPI runtime before installing application files.

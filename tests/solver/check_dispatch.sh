@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Source after bounds.sh has built the current, strict and Debug solvers.
+# Source after bounds.sh has built the default, fast and Debug solvers.
 # The optional forced kernel never changes the production selection.
 set -euo pipefail
 check_root="$repo/validation/solver"
@@ -13,7 +13,7 @@ else
   LC_ALL=C lscpu | grep -E '^Model name|^CPU\(s\)|^Architecture' > "$bench/host.txt"
   dpkg-query -W | grep -Ei 'openmpi|mumps|openblas|scalapack|scotch|gfortran|metis' >> "$bench/host.txt"
 fi
-sha256sum build{,-bounds,-debug,-strict}/bin/BESLE"$suffix" > "$bench/binaries.sha256"
+sha256sum build{,-bounds,-debug,-fast}/bin/BESLE"$suffix" > "$bench/binaries.sha256"
 ldd "build/bin/BESLE$suffix" > "$bench/dependencies.txt"
 function run_selection {
   local title="$1" builddir="$2" core="$3" dir="$bench/$1"
@@ -42,20 +42,21 @@ function compare_selection {
   python3 tools/compare_vtk.py "$reference/Results" "$candidate/Results" --rtol 1e-6 --atol 1e-9 \
     --max-relative-l2 1e-10 --report "$bench/$label.json" || code=$?
   test -s "$bench/$label.json"
-  if [[ "$code" = 1 ]]; then
+  if [[ "$code" = 1 && "${4:-required}" == diagnostic ]]; then
+    require_numeric_delta "$bench/$label.json"
     echo "::warning::VTK limits exceeded for $label. See dispatch/$label.json."
   elif [[ "$code" != 0 ]]; then
     return "$code"
   fi
 }
-run_selection fast-auto build auto
-run_selection fast-fixed build Sandybridge
-run_selection strict-fixed build-strict Sandybridge
-compare_selection bounds-only "$bench/fast-auto" "$out"
-compare_selection fast-math-auto "$check_root/strict" "$bench/fast-auto"
-compare_selection fast-math-fixed "$bench/strict-fixed" "$bench/fast-fixed"
+run_selection fast-auto build-fast auto
+run_selection fast-fixed build-fast Sandybridge
+run_selection strict-fixed build Sandybridge
+compare_selection bounds-only "$check_root/strict" "$out"
+compare_selection fast-math-auto "$check_root/strict" "$bench/fast-auto" diagnostic
+compare_selection fast-math-fixed "$bench/strict-fixed" "$bench/fast-fixed" diagnostic
 compare_selection strict-vs-debug "$check_root/strict" "$check_root/debug"
-compare_selection dispatch-fast "$bench/fast-fixed" "$bench/fast-auto"
+compare_selection dispatch-fast "$bench/fast-fixed" "$bench/fast-auto" diagnostic
 compare_selection dispatch-strict "$bench/strict-fixed" "$check_root/strict"
 # Gate this isolated cross-check on the instruction sets the kernel needs.
 gcc -x c -o "$bench/cpu-check$suffix" - <<'EOF'
@@ -69,7 +70,7 @@ int main(void) {
 EOF
 if "$bench/cpu-check$suffix"; then
   if run_selection haswell build Haswell; then
-    compare_selection forced-haswell "$bench/fast-fixed" "$bench/haswell"
+    compare_selection forced-haswell "$bench/strict-fixed" "$bench/haswell" diagnostic
   fi
 else
   echo "Skipped. CPU lacks AVX2 or FMA." > "$bench/haswell-skipped.txt"

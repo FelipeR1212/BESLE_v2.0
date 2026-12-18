@@ -25,6 +25,33 @@ as a separate software-engineering contribution.
    MSYS2 or the compiler on the runtime `PATH`.
 6. A physical Windows computer is used for final author acceptance.
 
+## Solver arithmetic in the Windows 2.1.1 development branch
+
+The GNU Fortran Release target and the supplied Makefile use
+`-O3 -fno-fast-math -ffp-contract=off`. Use a clean build directory when
+upgrading. A cached `BESLE_FAST_MATH=ON` stops configuration. The historical
+fast-math option changed individual transient stresses beyond the limits
+above even when the overall L2 error was small.
+
+Run `bash tests/solver/bounds.sh` after the default Ninja Release build in
+the Solver checks workflow. On Windows supply the MS-MPI launcher in
+`MPIEXEC`. The test inspects all solver compile commands, checks the
+actual Release executable against a bounds build and a full Debug build,
+and compares the first three transient results and a 10 by 10 by 1 mm
+near-face case with the existing integration rule 16. These comparisons
+must satisfy both VTK limits. The short transient does not certify all
+200 steps or the full installer.
+
+The isolated control uses `-DBESLE_DIAGNOSTIC_FAST_MATH=ON` with
+`-DBESLE_BUILD_AUXILIARIES=OFF` and Release. Its installation must fail.
+Both input readers retain finite-value checks. The diagnostic comparisons
+in `dispatch/fast-math-*.json` record any numerical failures. Missing
+files and structural errors are fatal. Compare older solver sources and
+the current sources twice on the same host, once with each arithmetic
+profile. Keep the original pre-extension binary versus current Release
+results in `baseline/*/migration.json` for the transient cases. These
+comparisons measure the combined change in sources and arithmetic.
+
 ## Existing local evidence
 
 Before uploading this branch, a Linux legacy-build/reference run and the

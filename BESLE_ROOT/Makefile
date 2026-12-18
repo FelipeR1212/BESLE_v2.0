@@ -15,7 +15,7 @@ LIBMUMPS_COMMON = $(libdir)/libmumps_common$(PLAT)$(LIBEXT)
 LIBDMUMPS = $(libdir)/libdmumps$(PLAT)$(LIBEXT) $(LIBMUMPS_COMMON)
 
 # Flags for debugging or for maximum performance (comment as necessary)
-OPTF = -O3 -ffast-math -Dintel_ -DALLOW_NON_INIT 
+OPTF = -O3 -fno-fast-math -ffp-contract=off -Dintel_ -DALLOW_NON_INIT
 
 FLAGS1 = -g -O0 -fbounds-check -fopenmp -fimplicit-none -fopenmp #-fdefault-integer-8
 
@@ -30,7 +30,6 @@ all: $(PROGRAMS) move
 recompile: move_back $(PROGRAMS) move2
 fix: $(PROGRAMS) move2
 
-Model_inputs.o Set_parameters.o: private OPTF += -fno-fast-math
 Model_inputs.o: Global_variables.o
 Set_parameters.o: Model_inputs.o
 Global_functions.o: BESLE_MPI.o Global_variables.o

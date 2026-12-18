@@ -1,68 +1,70 @@
 #!/usr/bin/env bash
-# A separate executable with array bounds checking, using the host's BLAS choice.
+# Compare the actual Release binary with checked and diagnostic controls.
 set -euo pipefail
 mpi=${MPIEXEC:-mpiexec}
 unset OPENBLAS_CORETYPE BESLE_CONFIG_FILE
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 BESLE_MAX_STEPS=1
-bin="$PWD/build-bounds/bin/BESLE"
-if [[ -f build/bin/BESLE.exe ]]; then
-  flags=(-DCMAKE_Fortran_COMPILER=/ucrt64/bin/mpifort.exe -DCMAKE_PREFIX_PATH=/ucrt64)
-  bin="$bin.exe"
-else
-  lib=/usr/lib/x86_64-linux-gnu
-  flags=(-DCMAKE_Fortran_COMPILER=mpifort -DMUMPS_DMUMPS_LIBRARY="$lib/libdmumps_ptscotch.so"
-         -DMUMPS_COMMON_LIBRARY="$lib/libmumps_common_ptscotch.so")
-fi
-cmake -S . -B build-bounds -G Ninja -DCMAKE_BUILD_TYPE=Release -DBESLE_BUILD_AUXILIARIES=OFF \
-  -DCMAKE_Fortran_FLAGS="-g -fcheck=bounds -fbacktrace" "${flags[@]}"
-cmake --build build-bounds --parallel 2 --target BESLE
-out="$PWD/validation/solver/bounds"
-mkdir -p "$out/"{OOC,Results,Mesh/Box,Material/Data/Isotropic}
-cp BESLE_ROOT/Mesh/Box/Transient.dat "$out/Mesh/Box/"
-cp BESLE_ROOT/Material/Data/Isotropic/Material_9.dat "$out/Material/Data/Isotropic/"
-cp BESLE_ROOT/BESLE.nml "$out/"
-cd "$out"
-"$mpi" -n 2 "$bin" > BESLE.log 2>&1 || { tail -70 BESLE.log; exit 1; }
-test "$(grep -c 'STEP :' BESLE.log)" = 1
-test -s Results/Results_1.vtk
-echo "PASS: bounds-checked first transient step using automatic OpenBLAS"
-
-# Diagnostic builds use identical inputs, BLAS dispatch and MPI sizes on this
-# machine. Keep differences visible without changing the release tolerances.
-cd - > /dev/null
 repo="$PWD"
 suffix=""
 if [[ -f build/bin/BESLE.exe ]]; then suffix=.exe; fi
+source tests/solver/profiles.sh
+check_root="$repo/validation/solver"
+out="$check_root/bounds"
+mkdir -p "$out/"{Mesh/Box,Material/Data/Isotropic}
+cp BESLE_ROOT/Mesh/Box/Transient.dat "$out/Mesh/Box/"
+cp BESLE_ROOT/Material/Data/Isotropic/Material_9.dat "$out/Material/Data/Isotropic/"
+cp BESLE_ROOT/BESLE.nml "$out/"
+
+# Reuse build/bin/BESLE itself as the strict candidate. Never substitute a
+# separately configured binary for the production target in these comparisons.
+for trial in strict bounds debug fast; do
+  trial_dir="$check_root/$trial"
+  mkdir -p "$trial_dir"
+  if [[ "$trial" == strict ]]; then
+    builddir=build
+  else
+    builddir=build-$trial
+    build_profile "$builddir" > "$trial_dir/build.log" 2>&1 || {
+      tail -90 "$trial_dir/build.log"; exit 1; }
+  fi
+  cp "$builddir/compile_commands.json" "$trial_dir/"
+done
+python3 tests/solver/check_profiles.py "$check_root"
+if cmake --install build-fast --prefix "$check_root/rejected" > "$check_root/fast/install.log" 2>&1; then
+  echo "The diagnostic solver must never be installed" >&2
+  exit 1
+fi
+grep -q 'fast-math control cannot be installed' "$check_root/fast/install.log"
+test ! -f "$check_root/rejected/BESLE$suffix"
+
+run_transient() (
+  local dest="$1" builddir="$2" cap="$3"
+  mkdir -p "$dest/"{OOC,Results}
+  if [[ "$dest" != "$out" ]]; then cp -R "$out/Mesh" "$out/Material" "$out/BESLE.nml" "$dest/"; fi
+  cd "$dest"
+  BESLE_MAX_STEPS="$cap" "$mpi" -n 2 "$repo/$builddir/bin/BESLE$suffix" > BESLE.log 2>&1 || {
+    tail -70 BESLE.log; exit 1; }
+  test "$(grep -c 'STEP :' BESLE.log)" = "$cap"
+  grep -q 'TOTAL PROCESSING TIME' BESLE.log
+  for ((step=1; step<=cap; step++)); do test -s "Results/Results_$step.vtk"; done
+)
+compare_strict() {
+  python3 tools/compare_vtk.py "$1/Results" "$2/Results" --rtol 1e-6 --atol 1e-9 \
+    --max-relative-l2 1e-10 --report "$3"
+}
+
+run_transient "$out" build-bounds 1
+run_transient "$check_root/strict" build 1
+run_transient "$check_root/debug" build-debug 1
 for trial in strict debug; do
-  trial_dir="$repo/validation/solver/$trial"
-  mkdir -p "$trial_dir/"{OOC,Results}
-  cp -R "$out/Mesh" "$out/Material" "$out/BESLE.nml" "$trial_dir/"
-  config=Release
-  if [[ "$trial" == debug ]]; then config=Debug; fi
-  cmake -S . -B "build-$trial" -G Ninja -DCMAKE_BUILD_TYPE="$config" -DBESLE_BUILD_AUXILIARIES=OFF \
-    -DBESLE_FAST_MATH=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON "${flags[@]}"
-  cmake --build "build-$trial" --parallel 2 --target BESLE > "$trial_dir/build.log" 2>&1 || {
-    tail -90 "$trial_dir/build.log"; exit 1; }
-  cp "build-$trial/compile_commands.json" "$trial_dir/"
-  (
-    cd "$trial_dir"
-    "$mpi" -n 2 "$repo/build-$trial/bin/BESLE$suffix" > BESLE.log 2>&1 || { tail -70 BESLE.log; exit 1; }
-    test "$(grep -c 'STEP :' BESLE.log)" = 1
-    test -s Results/Results_1.vtk
-  )
-  python3 tools/compare_vtk.py "$out/Results" "$trial_dir/Results" --rtol 1e-6 --atol 1e-9 \
-    --max-relative-l2 1e-10 > "$trial_dir/comparison.json" || {
-    echo "::warning::First-step VTK differs for $trial. Inspect comparison.json before accepting numerical equivalence."
-  }
-  cat "$trial_dir/comparison.json"
+  compare_strict "$out" "$check_root/$trial" "$check_root/$trial/comparison.json"
 done
 
-# Repeat a geometrically sensitive static test with the two Release binaries
-# on one host. Only the fast-math switch changes between these two builds.
-base="$repo/validation/solver/integration"
-for trial in fast strict; do
-  builddir=build
-  if [[ "$trial" == strict ]]; then builddir=build-strict; fi
+# Same host, mesh, MPI size and BLAS selection. Only the solver profile varies.
+base="$check_root/integration"
+for trial in strict debug fast; do
+  builddir=build-$trial
+  if [[ "$trial" == strict ]]; then builddir=build; fi
   python3 tests/solver/integration_control.py prepare "$base/$trial"
   (
     cd "$base/$trial"
@@ -71,11 +73,13 @@ for trial in fast strict; do
   )
   python3 tests/solver/integration_control.py measure "$base/$trial"
 done
-python3 tools/compare_vtk.py "$base/strict/Results" "$base/fast/Results" --rtol 1e-6 --atol 1e-9 \
-  --max-relative-l2 1e-10 --report "$base/comparison.json" || {
-    test -s "$base/comparison.json"
-    echo "::warning::Near-face integration VTK exceeds tolerances. Inspect integration/comparison.json."
-  }
+compare_strict "$base/strict" "$base/debug" "$base/strict-vs-debug.json"
+compare_strict "$base/strict" "$base/fast" "$base/comparison.json"
 
-# Isolate bounds checks, optimizer flags and BLAS dispatch on this host.
+# Include the first updates of the transient history, with the original dt.
+base="$check_root/history"
+run_transient "$base/strict" build 3
+run_transient "$base/debug" build-debug 3
+compare_strict "$base/strict" "$base/debug" "$base/strict-vs-debug.json"
+
 source tests/solver/check_dispatch.sh

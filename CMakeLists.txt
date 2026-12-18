@@ -11,7 +11,7 @@ if(POLICY CMP0169)
 endif()
 
 option(BESLE_BUILD_SOLVER_TESTS "Build the small MPI solver probes" OFF)
-option(BESLE_FAST_MATH "Use GNU fast math outside debug builds" ON)
+option(BESLE_DIAGNOSTIC_FAST_MATH "Build a non-installable fast-math control" OFF)
 option(BESLE_BUILD_MAIN "Build the main MPI BESLE solver" ON)
 option(BESLE_BUILD_AUXILIARIES "Build Material, General and Polycrystal tools" ON)
 set(BESLE_VORO_SOURCE_DIR "" CACHE PATH "Existing Voro++ source directory")
@@ -25,6 +25,13 @@ if(BESLE_BUILD_MAIN OR BESLE_BUILD_AUXILIARIES)
 endif()
 
 if(BESLE_BUILD_MAIN)
+    if(BESLE_FAST_MATH)
+        message(FATAL_ERROR "Obsolete BESLE_FAST_MATH=ON. Clear the cache or set BESLE_FAST_MATH=OFF for a production build.")
+    endif()
+    if(BESLE_DIAGNOSTIC_FAST_MATH AND (BESLE_BUILD_AUXILIARIES OR
+       NOT CMAKE_Fortran_COMPILER_ID STREQUAL "GNU" OR NOT CMAKE_BUILD_TYPE STREQUAL "Release"))
+        message(FATAL_ERROR "The fast-math control requires GNU Fortran, Release and BESLE_BUILD_AUXILIARIES=OFF.")
+    endif()
     find_package(MPI REQUIRED COMPONENTS Fortran)
     find_package(OpenMP REQUIRED COMPONENTS Fortran)
     find_package(MUMPS REQUIRED)
@@ -56,6 +63,7 @@ if(BESLE_BUILD_MAIN)
 
     add_executable(BESLE ${BESLE_SOURCES})
     set_target_properties(BESLE PROPERTIES
+        EXPORT_COMPILE_COMMANDS ON
         Fortran_MODULE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/modules/besle"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin"
     )
@@ -67,13 +75,18 @@ if(BESLE_BUILD_MAIN)
         BLAS::BLAS
     )
     if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
-        # Preserve IEEE NaN and infinity checks in input validation only.
-        set_source_files_properties(BESLE_ROOT/src/Set_parameters.f90
-            BESLE_ROOT/src/Model_inputs.f90 PROPERTIES COMPILE_OPTIONS "-fno-fast-math")
+        set(besle_math -fno-fast-math)
+        if(BESLE_DIAGNOSTIC_FAST_MATH)
+            set(besle_math -ffast-math)
+            # Keep NaN and infinity checks active even in the control.
+            set_source_files_properties(BESLE_ROOT/src/Set_parameters.f90
+                BESLE_ROOT/src/Model_inputs.f90 PROPERTIES COMPILE_OPTIONS "-fno-fast-math")
+        endif()
+        message(STATUS "BESLE floating-point options: ${besle_math} -ffp-contract=off")
         target_compile_options(BESLE PRIVATE
             "$<$<CONFIG:Debug>:-g;-O0;-Wall;-fcheck=bounds;-fbacktrace;-finit-real=snan;-finit-integer=-99999;-ffpe-trap=invalid,zero,overflow>"
             "$<$<NOT:$<CONFIG:Debug>>:-O3>"
-            "$<$<AND:$<NOT:$<CONFIG:Debug>>,$<BOOL:${BESLE_FAST_MATH}>>:-ffast-math>"
+            ${besle_math} -ffp-contract=off
             -fimplicit-none
             -fno-range-check
         )
@@ -119,7 +132,11 @@ if(BESLE_BUILD_MAIN)
         )
     endif()
 
-    install(TARGETS BESLE RUNTIME DESTINATION ".")
+    if(BESLE_DIAGNOSTIC_FAST_MATH)
+        install(CODE "message(FATAL_ERROR \"The fast-math control cannot be installed.\")")
+    else()
+        install(TARGETS BESLE RUNTIME DESTINATION ".")
+    endif()
 endif()
 
 if(BESLE_BUILD_AUXILIARIES OR (BESLE_BUILD_MAIN AND BESLE_BUILD_SOLVER_TESTS))

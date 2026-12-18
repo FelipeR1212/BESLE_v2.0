@@ -29,7 +29,8 @@ def check(folder, profile, expected):
         optim = [x for x in options if x.startswith("-O")]
         modes = [x for x in options if x in ("-fno-fast-math", "-ffast-math")]
         contracts = [x for x in options if x.startswith("-ffp-contract=")]
-        if (not required.issubset(options) or not optim or
+        bounds = any(x == "-fbounds-check" or x.startswith("-fcheck=") for x in options)
+        if (bounds != (profile in ("bounds", "debug")) or not required.issubset(options) or not optim or
                 optim[-1] != ("-O0" if profile == "debug" else "-O3") or
                 not modes or modes[-1] != math or
                 (profile != "fast" and "-ffast-math" in modes) or

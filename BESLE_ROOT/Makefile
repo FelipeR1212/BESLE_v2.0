@@ -14,13 +14,18 @@ LIBMUMPS_COMMON = $(libdir)/libmumps_common$(PLAT)$(LIBEXT)
 
 LIBDMUMPS = $(libdir)/libdmumps$(PLAT)$(LIBEXT) $(LIBMUMPS_COMMON)
 
-# Flags for debugging or for maximum performance (comment as necessary)
-OPTF = -O3 -fno-fast-math -ffp-contract=off -Dintel_ -DALLOW_NON_INIT
-
-FLAGS1 = -g -O0 -fbounds-check -fopenmp -fimplicit-none -fopenmp #-fdefault-integer-8
-
-FLAGS2 =  -Waliasing -Wsurprising -fPIC -fno-range-check#-Wall -pedantic -Wextra 
-FCFLAGS = $(FLAGS1) $(FLAGS2) 
+# GNU solver profiles. Keep these in sync with the CMake BESLE target.
+PROFILE ?= Release
+ifeq ($(PROFILE),Release)
+  OPTF = -O3
+else ifeq ($(PROFILE),Debug)
+  OPTF = -g -O0 -Wall -fcheck=bounds -fbacktrace -finit-real=snan \
+         -finit-integer=-99999 -ffpe-trap=invalid,zero,overflow
+else
+  $(error PROFILE must be Release or Debug)
+endif
+FCFLAGS = -fopenmp -fimplicit-none -Waliasing -Wsurprising -fPIC -fno-range-check \
+          -Dintel_ -DALLOW_NON_INIT -fno-fast-math -ffp-contract=off
 
 # List of executables to be built 
 PROGRAMS = BESLE
@@ -45,8 +50,12 @@ BESLE: Global_variables.o Model_inputs.o Set_parameters.o BESLE_MPI.o Global_fun
 	@echo 'Finished building target: $@'
 	@echo ' '
 	
-# Building prog.o from prog.f90 
-%.o: src/%.f90
+# Rebuild all objects when switching profiles, including on recompile.
+.besle-profile-$(PROFILE): Makefile
+	rm -f .besle-profile-Release .besle-profile-Debug
+	touch $@
+
+%.o: src/%.f90 .besle-profile-$(PROFILE)
 	@echo ' '
 	@echo 'Building file: $<'
 	@echo 'Invoking: GNU Fortran Compiler'
@@ -76,5 +85,6 @@ move_back:
 	mv obj/*.o ./ 
 
 clean:
+	rm -f .besle-profile-Release .besle-profile-Debug
 	rm -rf obj Results OOC 
 	rm -f *.o *.mod *.MOD $(PROGRAMS) 

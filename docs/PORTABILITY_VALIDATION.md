@@ -33,6 +33,13 @@ upgrading. A cached `BESLE_FAST_MATH=ON` stops configuration. The historical
 fast-math option changed individual transient stresses beyond the limits
 above even when the overall L2 error was small.
 
+The legacy Linux Makefile defaults to `PROFILE=Release`. Use
+`make recompile PROFILE=Debug` in an existing BESLE_ROOT installation
+to enable the same bounds, initialization and exception checks as CMake.
+Switching profiles invalidates the solver objects. The Linux workflow also
+builds both Makefile profiles against the distribution's MPI, MUMPS and
+OpenBLAS libraries and compares their first step with CMake Release.
+
 Run `bash tests/solver/bounds.sh` after the default Ninja Release build in
 the Solver checks workflow. On Windows supply the MS-MPI launcher in
 `MPIEXEC`. The test inspects all solver compile commands, checks the

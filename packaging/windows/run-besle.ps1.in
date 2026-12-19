@@ -311,6 +311,18 @@ try {
     # Validate before archiving outputs, writing a log, or starting MPI.
     $mpiProcesses = Get-BesleMpiProcesses -ConfigurationPath $configPath
 
+    # Only a staged/installed build carries its own OpenBLAS binary.
+    # A developer build can load it from the toolchain on PATH. Avoid
+    # claiming the identity of a DLL which is not next to the solver.
+    $blasPath = Join-Path $appRoot "libopenblas.dll"
+    $blasHash = $null
+    if (Test-Path -LiteralPath $blasPath -PathType Leaf) {
+        $blasHash = (Get-FileHash -LiteralPath $blasPath -Algorithm SHA256).Hash
+    }
+    elseif (Test-Path -LiteralPath (Join-Path $appRoot "BUNDLED-FILES.sha256") -PathType Leaf) {
+        throw "The packaged OpenBLAS library is missing. Repair or reinstall BESLE."
+    }
+
     # The optional helpers launch a separate PowerShell process. Never
     # change the user's persistent environment or switch on an MPI error.
     if ($NumericalMode -ne "Standard") {
@@ -418,7 +430,7 @@ public static class BesleCpu {
         observed_kernels = $kernels
         frontal_lu = $isFront
         executable_sha256 = (Get-FileHash -LiteralPath $executable -Algorithm SHA256).Hash
-        openblas_sha256 = (Get-FileHash -LiteralPath (Join-Path $appRoot "libopenblas.dll") -Algorithm SHA256).Hash
+        openblas_sha256 = $blasHash
     }
     $profileRecord | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $resultsDirectory "numerical-profile.json") -Encoding ascii
     if ($NumericalMode -ne "Standard") {

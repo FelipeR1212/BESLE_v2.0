@@ -7,6 +7,8 @@ on:
       - 'BESLE_ROOT/**'
       - 'CMakeLists.txt'
       - 'tests/solver/config/P3.nml'
+      - 'tests/solver/phase3.py'
+      - 'tests/solver/estimate-p3.sh'
       - 'tests/solver/run-p3.sh'
       - 'tests/solver/check_p3.py'
       - '.github/workflows/full-general.yml'

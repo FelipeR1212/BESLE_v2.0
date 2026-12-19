@@ -69,11 +69,15 @@ def check_case(folder, case, ranks, installed, host, info):
         if case.startswith("P2") and result["area_reference"]["status"] != "passed":
             raise ValueError("Face area or clamp check failed")
     else:
+        # A configured one-step run writes Results.vtk. Results_1.vtk
+        # is used when Quick limits a multi-step configuration.
         load = re.search(r"\bBOX_FACE_2\s*=\s*([^,]+)", params)
-        if (not load or float(load[1].replace("D","E")) != 5.e7 or "Steps scheduled: 1\n" not in params or
-                {f.name for f in (folder/"Results").glob("*.vtk")} != {"Results_1.vtk"}):
+        if (not re.search(r"\bTIME_STEPS\s*=\s*1\s*,", params) or
+                not load or float(load[1].replace("D","E")) != 5.e7 or "Steps scheduled: 1\n" not in params or
+                {f.name for f in (folder/"Results").glob("*.vtk")} != {"Results.vtk"}):
             raise ValueError("Wrong diagnostic load or step count")
-        info["vtk"] = identity(folder/"Results/Results_1.vtk")
+        info["vtk"] = identity(folder/"Results/Results.vtk")
+        info["metrics"] = metrics(case, folder, ranks, installed)
 
 
 def run(ranks, app, output):

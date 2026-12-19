@@ -183,7 +183,9 @@ The ordinary helper retains the existing environment and defaults to MUMPS
 and automatic OpenBLAS dispatch. There is no automatic solver retry. The
 launcher records the selected profile, observed kernels, process count and
 file hashes in `numerical-profile.json` beside the VTK files. Check this record
-and `BESLE.log` when comparing machines. A fixed kernel does not guarantee
+and `BESLE.log` when comparing machines. Only a bundled DLL is hashed.
+For an uninstalled developer build using a DLL from the toolchain, the
+DLL hash is null. A fixed kernel does not guarantee
 identical results for every problem or CPU.
 
 The same `BESLE.nml` also selects the MPI process count with `mpi_processes = 2`

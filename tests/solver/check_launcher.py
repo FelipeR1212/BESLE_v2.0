@@ -36,10 +36,16 @@ def check(root):
         "MPI reader tests passed.", True)
     args = [native_path(launcher), "-ProjectPath", native_path(project), "-Mode", "Configured", "-NoPause"]
     run("valid", args, "Run completed successfully.", True)
+    profile = json.loads((project / "Results/numerical-profile.json").read_text())
+    if (profile["profile"] != "Standard" or profile["mpi_processes"] != 2 or
+            profile["frontal_lu"] or not profile["executable_sha256"] or
+            (launcher.parent / "libopenblas.dll").is_file() != bool(profile["openblas_sha256"])):
+        raise ValueError("Incorrect developer build profile")
     vtk = project / "Results/Results.vtk"
     record = project / "Results/run_parameters.txt"
     emitted = {f: (project / f).read_bytes() for f in ("Results/run_parameters.txt", "BESLE.log",
-                                                      "BESLE-used.nml", "Results/Results.vtk")}
+                                                      "BESLE-used.nml", "Results/Results.vtk",
+                                                      "Results/numerical-profile.json")}
     if not record.is_file() or vtk.read_bytes() != (root / "static/Results/Results.vtk").read_bytes():
         raise ValueError("Launcher and direct execution differ")
 

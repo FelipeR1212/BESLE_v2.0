@@ -24,7 +24,7 @@ jobs:
   windows-installer:
     name: Build and validate unsigned installer
     runs-on: windows-2022
-    timeout-minutes: 60
+    timeout-minutes: 105
 
     steps:
       - uses: actions/checkout@v4
@@ -940,6 +940,23 @@ jobs:
         run: |
           python tests/solver/check_installed.py
           if ($LASTEXITCODE -ne 0) { throw "Installed case validation failed." }
+
+      - name: Validate full General and three-region loads using the installed CMD
+        id: full_static
+        if: always() && steps.clean_setup.outcome == 'success' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[full-general]'))
+        shell: pwsh
+        run: |
+          python tests/solver/installed_general.py
+          if ($LASTEXITCODE -ne 0) { throw "Installed static front validation failed." }
+
+      - name: Keep the installed frontal results separate from MUMPS and the installer
+        if: always() && (steps.full_static.outcome == 'success' || steps.full_static.outcome == 'failure')
+        uses: actions/upload-artifact@v4
+        with:
+          name: installed-static-front
+          path: packaging-tests/static-front/
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Run Linux regression cases and face tests through the installed CMD
         if: always() && steps.clean_setup.outcome == 'success'

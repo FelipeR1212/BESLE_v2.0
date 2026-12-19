@@ -19,6 +19,26 @@ $executable = Join-Path $appRoot "BESLE.exe"
 $templateConfig = Join-Path $appRoot "BESLE.nml"
 $mpiExecutable = Join-Path ([Environment]::GetFolderPath("ProgramFiles")) "Microsoft MPI\Bin\mpiexec.exe"
 
+function Get-BesleFileDigest {
+    param([Parameter(Mandatory = $true)][string]$FilePath)
+    # Get-FileHash can be unavailable in Windows PowerShell with a minimal
+    # runtime PATH. Read the exact selected file without a module dependency.
+    $algorithm = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [System.IO.File]::OpenRead($FilePath)
+        try {
+            $digest = $algorithm.ComputeHash($stream)
+            return [System.BitConverter]::ToString($digest).Replace("-", "")
+        }
+        finally {
+            $stream.Dispose()
+        }
+    }
+    finally {
+        $algorithm.Dispose()
+    }
+}
+
 function Wait-Besle {
     if (-not $NoPause) {
         [void](Read-Host "Press Enter to close")
@@ -317,7 +337,7 @@ try {
     $blasPath = Join-Path $appRoot "libopenblas.dll"
     $blasHash = $null
     if (Test-Path -LiteralPath $blasPath -PathType Leaf) {
-        $blasHash = (Get-FileHash -LiteralPath $blasPath -Algorithm SHA256).Hash
+        $blasHash = Get-BesleFileDigest -FilePath $blasPath
     }
     elseif (Test-Path -LiteralPath (Join-Path $appRoot "BUNDLED-FILES.sha256") -PathType Leaf) {
         throw "The packaged OpenBLAS library is missing. Repair or reinstall BESLE."
@@ -429,7 +449,7 @@ public static class BesleCpu {
         mpi_processes = $mpiProcesses
         observed_kernels = $kernels
         frontal_lu = $isFront
-        executable_sha256 = (Get-FileHash -LiteralPath $executable -Algorithm SHA256).Hash
+        executable_sha256 = (Get-BesleFileDigest -FilePath $executable)
         openblas_sha256 = $blasHash
     }
     $profileRecord | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $resultsDirectory "numerical-profile.json") -Encoding ascii

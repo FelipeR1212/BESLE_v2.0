@@ -35,12 +35,25 @@ all: $(PROGRAMS) move
 recompile: move_back $(PROGRAMS) move2
 fix: $(PROGRAMS) move2
 
-BESLE.o: src/Static_front.inc Module_Solver.o Vectors_b.o
-Model_inputs.o: Global_variables.o
+# Explicit prerequisites also matter when GNU Make considers the program
+# object before the other prerequisites of the implicit link rule.
+SOLVER_OBJECTS = Global_variables.o Model_inputs.o Set_parameters.o BESLE_MPI.o \
+  Global_functions.o Input.o Failure_Analysis.o Discretization.o BC_Module.o \
+  Int_points.o Fourier_Coefficients.o DRM.o Comp_H_G.o Vectors_b.o \
+  General_Matrices.o General_Sparce_Vectors.o Module_Solver.o Response_D_T.o \
+  Response_S_S.o Homogenization.o Output.o
+
+Model_inputs.o Input.o Response_D_T.o: Global_variables.o
 Set_parameters.o: Model_inputs.o
 Global_functions.o: BESLE_MPI.o Global_variables.o
-
-BESLE: Global_variables.o Model_inputs.o Set_parameters.o BESLE_MPI.o Global_functions.o Input.o Failure_Analysis.o Discretization.o BC_Module.o Int_points.o Fourier_Coefficients.o DRM.o Comp_H_G.o Vectors_b.o General_Matrices.o General_Sparce_Vectors.o Module_Solver.o Response_D_T.o Response_S_S.o Homogenization.o Output.o
+BC_Module.o Failure_Analysis.o Int_points.o Fourier_Coefficients.o DRM.o \
+  Module_Solver.o Response_S_S.o Homogenization.o Output.o: Global_functions.o
+Discretization.o: Set_parameters.o Failure_Analysis.o
+Comp_H_G.o: Fourier_Coefficients.o DRM.o
+Vectors_b.o: BC_Module.o
+General_Matrices.o General_Sparce_Vectors.o: Vectors_b.o
+BESLE.o: $(SOLVER_OBJECTS) src/Static_front.inc
+BESLE: $(SOLVER_OBJECTS)
 
 # Building prog from prog.o; $^ (GNU extension) is
 %: %.o

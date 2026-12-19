@@ -133,3 +133,47 @@ checks:
 
 Physical testing on the original author's Windows computer remains a separate,
 required acceptance step.
+
+## Direct solver for large linear static checks
+
+The default backend remains MUMPS. The development build accepts the
+explicit environment setting `BESLE_STATIC_SOLVER=frontal` for a fixed,
+linear, multi-region static system without cracks, body forces, point
+constraints or failure analysis. Multiple increments require prescribed
+element groups. This mode is experimental. It never retries a failed MUMPS
+calculation or treats a failed run as successful. It does not change the
+mesh, load table, material data, integration scheme or assembly threshold.
+
+MPI still builds the regional matrices. Rank zero packs the actual sparse
+triplets, keeps the active equations in memory and writes scratch files for
+the original rows and the factors. Use a local disk with enough temporary
+space for both streams. The initial assembly still needs space for the
+complete triplet arrays. This is not a low-memory guarantee for arbitrary
+meshes. The largest front depends on the order and connectivity of the
+regions. Columns are eliminated only when fully assembled. Partial row
+pivoting is applied to all active rows. Column scaling uses powers of two.
+BLAS stays single-threaded. BESLE_FRONT_THREADS controls the independent
+OpenMP updates on rank zero and defaults to 1. Full validation uses 3.
+
+Each increment is assembled with the regular load builder. All right-hand
+sides share one factorization. One extended-precision residual correction
+is followed by a second check of every original equation. The maximum
+componentwise backward error per load must be at most 1e-10. Each load is
+also rebuilt and checked before writing its VTK. Backward error alone
+cannot establish forward accuracy or agreement between platforms.
+
+The solver checks compare both increments of the two-region control
+against MUMPS. The full General job uses the new mode explicitly. Run
+`BESLE_STATIC_SOLVER=mumps bash tests/solver/run-p3.sh` to repeat the
+original backend in a clean tree. The installed run is a separate job
+step selected on workflow dispatch or by the full General marker in the
+development commit message. It uses the unmodified General configuration,
+the two generated CMD helpers, eight MPI processes and the installed
+executable. A dedicated artifact preserves its results apart from the
+ordinary MUMPS regressions. Do not add the two sets of counts.
+
+The internal switch BESLE_FRONT_AUDIT=1 is for a fresh validation directory
+only. It records the assembly cutoff neighborhood and writes an original
+matrix stream in OOC. The audit script fingerprints the per-region column
+maps and every row before scaling. Do not enable this switch for ordinary
+projects. The full General job excludes OOC from its artifact.

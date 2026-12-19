@@ -26,6 +26,22 @@ cp -R BESLE_ROOT/Mesh/General/BCs/BCs_Obj "$out/Mesh/General/BCs/"
   export BESLE_STATIC_SOLVER=${BESLE_STATIC_SOLVER:-frontal}
   export BESLE_FRONT_THREADS=${BESLE_FRONT_THREADS:-3}
   if [[ "$BESLE_STATIC_SOLVER" == frontal ]]; then export BESLE_FRONT_AUDIT=1; fi
+  {
+    printf 'commit=%s\nsolver=%s\nfront_threads=%s\n' "${GITHUB_SHA:-local}" "$BESLE_STATIC_SOLVER" "$BESLE_FRONT_THREADS"
+    printf 'OMP_NUM_THREADS=%s\nOPENBLAS_NUM_THREADS=%s\nMKL_NUM_THREADS=%s\n' \
+      "$OMP_NUM_THREADS" "$OPENBLAS_NUM_THREADS" "$MKL_NUM_THREADS"
+    printf 'OPENBLAS_CORETYPE=%s\nMPI processes=8\n' "${OPENBLAS_CORETYPE:-automatic}"
+    sha256sum "$(command -v "$mpi")"
+    if [[ -n "$suffix" ]]; then
+      powershell.exe -NoProfile -Command 'Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors | ConvertTo-Json; (Get-Item "$env:SystemRoot\System32\msmpi.dll").VersionInfo | Select-Object FileVersion,ProductVersion | ConvertTo-Json'
+      pacman -Q | grep -Ei 'msmpi|mumps|openblas|scalapack|scotch|gcc-fortran|metis'
+      sha256sum /c/Windows/System32/msmpi.dll
+    else
+      LC_ALL=C lscpu | grep -E '^Model name|^CPU\(s\)|^Architecture'
+      dpkg-query -W | grep -Ei 'openmpi|mumps|openblas|scalapack|scotch|gfortran|metis'
+    fi
+    ldd "$bin/BESLE$suffix"
+  } > environment.txt
   BESLE_TRACE_ASSEMBLY=1 "$mpi" -n 8 "$bin/BESLE$suffix" 2>&1 | tee BESLE.log
 )
 if [[ -e "$out/OOC/original.bin" ]]; then

@@ -72,7 +72,7 @@ contains
         use BC_Module, only: BC_Ninterfaces_matrices
         real(8) :: elapsed
         integer :: k
-        if (nproc /= 8) error stop 'P3 requires eight ranks for this test'
+        if (.not.any(nproc == [2,4,8])) error stop 'Expected two, four or eight ranks for P3'
         call Setup(rank)
         if (Transient /= 0 .or. Quasi_static /= 1 .or. Static_steps /= 50) error stop 'Wrong P3 mode'
         if (BC_groups /= 2 .or. fileplace_BCs /= 'Mesh/General/BCs/BCs_DAT/') error stop 'Wrong groups'
@@ -94,7 +94,8 @@ contains
                 print *, 'P3 group, elements, load rows:', k, BCs(k)%nel, size(BCs(k)%bc,1)
             end do
             if (any(BCs(1)%bc /= 0.d0) .or. any(BCs(2)%bc(:,1) <= 0.d0)) error stop 'Bad load history'
-            print *, 'PASS: P3 inputs on 8 ranks, 57 regions, 8640 elements, 2 groups, 50 load rows each'
+            write(*,'(A,I0,A)') 'PASS: P3 inputs on ',nproc, &
+                ' ranks, 57 regions, 8640 elements, 2 groups, 50 load rows each'
         end if
     end subroutine
 

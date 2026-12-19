@@ -164,6 +164,28 @@ Editing `BESLE.nml` directly and launching
 results are archived under `history`, and uninstalling BESLE does not remove
 these user projects.
 
+Two additional CMDs select explicit profiles on AVX-capable Windows x64
+systems. They set options only in the child process. Windows must confirm
+AVX support before the launcher archives an earlier run.
+
+- Use `run-reproducible.cmd` for MUMPS with the Sandybridge OpenBLAS kernel.
+- Use `run-static-front.cmd` for experimental frontal LU with the same kernel
+  and three threads for dense fronts. MPI assembles the system. Rank zero
+  factors it once and verifies each right-hand side. Use only fixed linear
+  multi-region statics without cracks, failure, body forces or point
+  constraints. Multiple steps require prescribed element groups. For the
+  original General model, run `Mesh\General\run-general.cmd` first, then use
+  the P3 namelist in `tests/solver/config/P3.nml` from the matching source
+  tree. Allow about 21 GB just for the two scratch files, plus space for
+  the run and sufficient memory for assembly and factorization.
+
+The ordinary helper retains the existing environment and defaults to MUMPS
+and automatic OpenBLAS dispatch. There is no automatic solver retry. The
+launcher records the selected profile, observed kernels, process count and
+file hashes in `numerical-profile.json` beside the VTK files. Check this record
+and `BESLE.log` when comparing machines. A fixed kernel does not guarantee
+identical results for every problem or CPU.
+
 The same `BESLE.nml` also selects the MPI process count with `mpi_processes = 2`
 (the default), `4`, `8`, or another integer of at least two. Missing values in
 older projects default to two. The launcher validates this field before

@@ -261,6 +261,27 @@ jobs:
             throw "The expected installer was not generated."
           }
 
+      - name: Record the phase 3 installer and staged binary
+        if: contains(github.event.head_commit.message, '[phase3]')
+        shell: pwsh
+        run: |
+          $installer = "dist\BESLE-2.1.1-Windows-x64-Setup.exe"
+          @{
+            commit = $env:GITHUB_SHA
+            installer = (Get-FileHash $installer -Algorithm SHA256).Hash
+            binary = (Get-FileHash "packaging\windows\stage\BESLE.exe" -Algorithm SHA256).Hash
+            launcher = (Get-FileHash "packaging\windows\stage\run-besle.ps1" -Algorithm SHA256).Hash
+          } | ConvertTo-Json | Set-Content -Path dist\phase3.json -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        if: contains(github.event.head_commit.message, '[phase3]')
+        with:
+          name: phase3-installer-${{ github.run_attempt }}
+          path: |
+            dist/BESLE-2.1.1-Windows-x64-Setup.exe
+            dist/phase3.json
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Refuse to overwrite an existing BESLE version
         shell: pwsh
         run: |
@@ -1144,3 +1165,66 @@ jobs:
             checks/**/Results/*.vtk
             checks/**/Results/run_parameters.txt
           retention-days: 14
+
+  installed-phase3:
+    if: contains(github.event.head_commit.message, '[phase3]')
+    permissions:
+      contents: read
+      actions: read
+    runs-on: windows-2022
+    timeout-minutes: 110
+    strategy:
+      fail-fast: false
+      matrix:
+        ranks: [2, 4, 8]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Wait for this run's installer while the standard suite continues
+        uses: actions/github-script@v7
+        timeout-minutes: 21
+        with:
+          script: |
+            const name = 'phase3-installer-${{ github.run_attempt }}'
+            for (let i = 0; i < 80; i++) {
+              const result = await github.rest.actions.listWorkflowRunArtifacts({
+                ...context.repo, run_id: context.runId, name
+              })
+              if (result.data.artifacts.some(a => a.name === name && !a.expired)) return
+              await new Promise(resolve => setTimeout(resolve, 15000))
+            }
+            core.setFailed('No installer available for this run attempt')
+      - uses: actions/download-artifact@v4
+        with:
+          name: phase3-installer-${{ github.run_attempt }}
+          path: package
+      - name: Install once and run the unmodified generated helpers
+        shell: pwsh
+        run: |
+          $setup = (Resolve-Path "package\BESLE-2.1.1-Windows-x64-Setup.exe").Path
+          $hashes = Get-Content package\phase3.json -Raw | ConvertFrom-Json
+          if ($env:GITHUB_SHA -ne $hashes.commit -or (Get-FileHash $setup).Hash -ne $hashes.installer) {
+            throw "Installer provenance mismatch."
+          }
+          $app = Join-Path $env:ProgramFiles "BESLE\2.1.1"
+          if (Test-Path $app) { throw "Installation already exists." }
+          $proc = Start-Process -FilePath $setup -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART") -Wait -PassThru
+          if ($proc.ExitCode -notin @(0,3010)) { throw "Setup returned $($proc.ExitCode)." }
+          if ((Get-FileHash "$app\BESLE.exe").Hash -ne $hashes.binary -or
+              (Get-FileHash "$app\run-besle.ps1").Hash -ne $hashes.launcher) {
+            throw "Installed files differ from staged files."
+          }
+          New-Item -ItemType Directory -Path validation\phase3 -Force | Out-Null
+          Copy-Item package\phase3.json validation\phase3
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption,TotalVisibleMemorySize,FreePhysicalMemory,TotalVirtualMemorySize
+          Get-PSDrive -PSProvider FileSystem | Format-Table Name,Used,Free
+          python tests/solver/phase3.py ${{ matrix.ranks }} --app "$app"
+          if ($LASTEXITCODE -ne 0) { throw "Phase 3 checks failed." }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase3-windows-${{ matrix.ranks }}
+          path: validation/phase3/
+          retention-days: 7
+          if-no-files-found: error

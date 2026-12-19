@@ -22,8 +22,12 @@ env:
 
 jobs:
   linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        ranks: ${{ fromJSON(contains(github.event.head_commit.message, '[phase3]') && '[2,4,8]' || '[8]') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 85
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v4
       - name: Check capacity and provide temporary swap for the direct solve
@@ -40,6 +44,7 @@ jobs:
             free -h
           fi
       - name: Build with Open MPI and MUMPS
+        id: build
         run: |
           sudo apt-get update
           sudo apt-get install -y gfortran ninja-build openmpi-bin libopenmpi-dev \
@@ -51,8 +56,15 @@ jobs:
             -DMUMPS_DMUMPS_LIBRARY="$lib/libdmumps_ptscotch.so" \
             -DMUMPS_COMMON_LIBRARY="$lib/libmumps_common_ptscotch.so"
           cmake --build build --parallel 2
-      - name: Solve 50 steps on eight ranks
-        run: bash tests/solver/run-p3.sh
+      - name: Verify P1, P2 and paired half-load controls
+        if: contains(github.event.head_commit.message, '[phase3]')
+        run: python3 tests/solver/phase3.py ${{ matrix.ranks }}
+      - name: Solve 50 steps with the requested number of ranks
+        id: solve
+        if: "!cancelled() && steps.build.outcome == 'success'"
+        env:
+          BESLE_FRONT_AUDIT: ${{ contains(github.event.head_commit.message, '[phase3]') && '0' || '1' }}
+        run: bash tests/solver/run-p3.sh ${{ matrix.ranks }}
       - name: Record final capacity
         if: always()
         run: |
@@ -62,10 +74,28 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: general-linux
+          name: ${{ matrix.ranks == 8 && 'general-linux' || format('general-linux-{0}', matrix.ranks) }}
           path: |
             validation/p3/
             !validation/p3/OOC/
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        if: always() && contains(github.event.head_commit.message, '[phase3]')
+        with:
+          name: controls-linux-${{ matrix.ranks }}
+          path: validation/phase3/
+          retention-days: 7
+      - name: MUMPS symbolic estimate on a separate disposable build
+        if: "!cancelled() && steps.solve.outcome == 'success' && contains(github.event.head_commit.message, '[phase3]')"
+        id: estimate
+        timeout-minutes: 21
+        run: bash tests/solver/estimate-p3.sh ${{ matrix.ranks }}
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.estimate.outcome != 'skipped'
+        with:
+          name: estimate-linux-${{ matrix.ranks }}
+          path: validation/estimate/
           retention-days: 7
 
   windows:

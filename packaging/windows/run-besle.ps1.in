@@ -2,6 +2,8 @@
 param(
     [ValidateSet("Quick", "Create", "Configured")]
     [string]$Mode,
+    [ValidateSet("Standard", "Reproducible", "StaticFront")]
+    [string]$NumericalMode = "Standard",
     [string]$OutputRoot,
     [string]$ProjectPath,
     [switch]$NoPause
@@ -153,6 +155,13 @@ exit /b %BESLE_EXIT%
 "@
     Set-Content -LiteralPath (Join-Path $RunDirectory "run-this-simulation.cmd") `
         -Value $runHelper -Encoding ascii
+    foreach ($pair in @(
+        @{ File = "run-reproducible.cmd"; Selection = "Reproducible" },
+        @{ File = "run-static-front.cmd"; Selection = "StaticFront" }
+    )) {
+        $content = $runHelper.Replace("-Mode Configured", "-Mode Configured -NumericalMode $($pair.Selection)")
+        Set-Content -LiteralPath (Join-Path $RunDirectory $pair.File) -Value $content -Encoding ascii
+    }
     Write-AuxiliaryHelpers -RunDirectory $RunDirectory
 }
 
@@ -283,6 +292,9 @@ try {
         Write-Host "BESLE was not run and no results were generated."
         Write-Host "Edit BESLE.nml and, when ready, run"
         Write-Host "run-this-simulation.cmd inside this folder."
+        Write-Host "Optional AVX profiles for x64 machines:"
+        Write-Host "  run-reproducible.cmd   MUMPS with a fixed OpenBLAS kernel"
+        Write-Host "  run-static-front.cmd   Experimental frontal LU for fixed multi-region statics only"
         Write-Host ""
         Wait-Besle
         exit 0
@@ -299,6 +311,32 @@ try {
     # Validate before archiving outputs, writing a log, or starting MPI.
     $mpiProcesses = Get-BesleMpiProcesses -ConfigurationPath $configPath
 
+    # The optional helpers launch a separate PowerShell process. Never
+    # change the user's persistent environment or switch on an MPI error.
+    if ($NumericalMode -ne "Standard") {
+        if (-not ("BesleCpu" -as [type])) {
+            Add-Type -TypeDefinition @'
+public static class BesleCpu {
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    public static extern bool IsProcessorFeaturePresent(uint feature);
+}
+'@
+        }
+        # PF_AVX_INSTRUCTIONS_AVAILABLE. Check before archiving a prior run.
+        if (-not [BesleCpu]::IsProcessorFeaturePresent(39)) {
+            throw "Windows did not confirm AVX support for the selected profile."
+        }
+        $env:OPENBLAS_CORETYPE = "Sandybridge"
+        $env:BESLE_STATIC_SOLVER = "mumps"
+        if ($NumericalMode -eq "StaticFront") {
+            $env:BESLE_STATIC_SOLVER = "frontal"
+            $env:BESLE_FRONT_THREADS = "3"
+            Write-Host "Experimental multi-region frontal LU. Reserve space for temporary files."
+        }
+        Remove-Item Env:BESLE_FRONT_AUDIT, Env:BESLE_TRACE_ASSEMBLY -ErrorAction SilentlyContinue
+        $env:GFORTRAN_UNBUFFERED_ALL = "y"
+    }
+    $env:OPENBLAS_VERBOSE = "2"
     Archive-PreviousRun -RunDirectory $runDirectory
     [void](New-Item -ItemType Directory -Path (Join-Path $runDirectory "Results") -Force)
     [void](New-Item -ItemType Directory -Path (Join-Path $runDirectory "OOC") -Force)
@@ -326,6 +364,7 @@ try {
         Write-Host "Configuration:"
         Write-Host "  $configPath"
         Write-Host "MPI processes: $mpiProcesses (one numerical thread per process)"
+        Write-Host "Numerical mode: $NumericalMode"
         Write-Host ""
         # Windows PowerShell 5.1 wraps native stderr in ErrorRecord objects.
         # Keep both streams and wait for MPI's exit status, even on stderr.
@@ -369,6 +408,28 @@ try {
     }
 
     Write-Host ""
+    $trace = Get-Content -LiteralPath $logPath -Raw
+    $kernels = @([regex]::Matches($trace, '\bCore:\s*([A-Za-z][A-Za-z0-9_-]+)') |
+        ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+    $isFront = $trace.Contains("Static solver: frontal LU")
+    $profileRecord = [ordered]@{
+        profile = $NumericalMode
+        mpi_processes = $mpiProcesses
+        observed_kernels = $kernels
+        frontal_lu = $isFront
+        executable_sha256 = (Get-FileHash -LiteralPath $executable -Algorithm SHA256).Hash
+        openblas_sha256 = (Get-FileHash -LiteralPath (Join-Path $appRoot "libopenblas.dll") -Algorithm SHA256).Hash
+    }
+    $profileRecord | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $resultsDirectory "numerical-profile.json") -Encoding ascii
+    if ($NumericalMode -ne "Standard") {
+        if (($kernels.Count -ne 1) -or ($kernels[0] -ne "Sandybridge")) {
+            throw "The fixed OpenBLAS kernel could not be confirmed. Check $logPath."
+        }
+        if (($isFront -ne ($NumericalMode -eq "StaticFront")) -or
+            ($isFront -and (-not $trace.Contains("FRONT verified right-hand sides:")))) {
+            throw "The selected solver could not be confirmed. Check $logPath."
+        }
+    }
     Write-Host "Run completed successfully."
     Write-Host "Project:      $runDirectory"
     Write-Host "Parameters:    $configPath"
@@ -377,7 +438,12 @@ try {
     Write-Host "Log:      $logPath"
     Write-Host ""
     Write-Host "To change the simulation: open BESLE.nml, save it and run"
-    Write-Host "run-this-simulation.cmd. Recompilation is not required."
+    $nextHelper = switch ($NumericalMode) {
+        "Reproducible" { "run-reproducible.cmd" }
+        "StaticFront" { "run-static-front.cmd" }
+        default { "run-this-simulation.cmd" }
+    }
+    Write-Host "$nextHelper. Recompilation is not required."
     Write-Host ""
     Wait-Besle
     exit 0

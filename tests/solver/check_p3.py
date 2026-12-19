@@ -9,7 +9,9 @@ import sys
 from check_static import field
 
 
-def check(root):
+def check(root, ranks=8):
+    if ranks not in (2, 4, 8):
+        raise ValueError("Expected 2, 4 or 8 MPI processes")
     log = (root / "BESLE.log").read_text(errors="replace")
     steps = list(range(1, 51))
     frontal = "Static solver: frontal LU" in log
@@ -25,9 +27,9 @@ def check(root):
     elif log.count("Reuse static LU factors") != 49 or log.count("Initialize an instance of the package") != 1:
         raise ValueError("Expected one MUMPS factorization and 49 reuses")
     if ([int(s) for s in re.findall(r"STEP :\s*(\d+)", log)] != steps or
-            "TOTAL PROCESSING TIME" not in log or "Active MPI processes: 8" not in log or
+            "TOTAL PROCESSING TIME" not in log or f"Active MPI processes: {ranks}\n" not in log or
             "MUMPS ERROR" in log or "BESLE ABORTED" in log):
-        raise ValueError("Expected 50 steps with one LU factorization on eight ranks")
+        raise ValueError(f"Expected 50 steps with one LU factorization on {ranks} ranks")
     results = root / "Results"
     if {p.name for p in results.glob("*.vtk")} != {f"Results_{i}.vtk" for i in steps}:
         raise ValueError("Unexpected or missing VTK files")
@@ -52,4 +54,4 @@ def check(root):
 
 
 if __name__ == "__main__":
-    check(Path(sys.argv[1]))
+    check(Path(sys.argv[1]), int(sys.argv[2]) if len(sys.argv)>2 else 8)

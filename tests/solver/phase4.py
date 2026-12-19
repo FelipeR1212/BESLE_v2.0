@@ -25,7 +25,7 @@ ENV.update(OPENBLAS_VERBOSE="2", OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1",
            GOTO_NUM_THREADS="1", MKL_NUM_THREADS="1", GFORTRAN_UNBUFFERED_ALL="y",
            OMPI_MCA_rmaps_base_oversubscribe="1")
 if WIN:
-    mpi=Path(ENV["ProgramFiles"])/"Microsoft MPI/Bin/mpiexec.exe"
+    mpi=Path(os.environ["ProgramFiles"])/"Microsoft MPI/Bin/mpiexec.exe"
     lib=Path(ENV.get("LAB_UCRT",r"C:\msys64\ucrt64\bin"))
     ENV["PATH"]=str(lib)+os.pathsep+str(mpi.parent)+os.pathsep+ENV["PATH"]
 else:

@@ -86,10 +86,22 @@ Use `python tests/solver/p2_face.py path/to/Results.vtk` on the original
 the 144 initial-face samples, the 25 distinct positions, the area integral
 over 32 triangles, and the maximum. It also lists each selection obtainable
 by narrowing a distance threshold below the largest deformed X coordinate
-within the loaded face. The sample mean retains the original 4.926 micrometre
-target and 0.5 percent tolerance. The other measurements are diagnostic.
-Keep the reference file and its exact extraction procedure with any
-decision to revise the target.
+within the loaded face. For internal P2-A and P2-B validation, use the area integral over the
+initial triangle faces and the independent H8 reference of
+4.8507978449682145 micrometres. The relative tolerance remains 0.5%.
+Both cases must also satisfy the clamp, execution and pairwise VTK checks.
+Reproduce the independent result with OPENBLAS_NUM_THREADS=1 and
+python tests/solver/p2_hexahedra.py using NumPy and SciPy 1.13 or newer.
+It solves eight refinements up to 110592 elements and checks an analytic
+uniaxial control. No BESLE result is used as the reference.
+
+Retain the separate historical comparison of the 144-sample mean to
+4.926 micrometres at 0.5%. The original result file and averaging procedure
+were absent from the supplied materials. A maximum that rounds to 4.926
+does not establish how the original number was measured. The numerical
+review reports p2_internal independently. The full review still reports and
+blocks on a failed historical criterion. Internal acceptance does not
+constitute author confirmation of a change to the supplied guide.
 
 ## Existing local evidence
 
@@ -177,3 +189,25 @@ only. It records the assembly cutoff neighborhood and writes an original
 matrix stream in OOC. The audit script fingerprints the per-region column
 maps and every row before scaling. Do not enable this switch for ordinary
 projects. The full General job excludes OOC from its artifact.
+
+## Optional paired General assembly diagnostic
+
+The paired P3 job builds two disposable trees on the same Windows worker.
+They share one generated mesh, both load files, OpenBLAS kernel, MPI size,
+and compiler toolchain. The fast-math tree stops collectively after
+assembly. It must not be interpreted as a completed solve. The strict
+tree compares both unscaled equation streams coefficient by coefficient.
+It then runs the original 50 loads under the strict arithmetic profile.
+
+For each entry whose inclusion changed, the auxiliary right-hand side
+is the signed coefficient difference at its row. The strict factors
+solve for the responses to these vectors. A low-rank update isolates
+the effect of replacing the sparsity pattern while leaving all common
+coefficients and loads at their strict values. Its output is the change
+in the algebraic unknown vector, which can mix tractions and displacements.
+This is a sensitivity measurement, not an independent VTK equivalence test.
+The regular full General workflow provides the physical field comparisons.
+
+The diagnostic runs only on manual dispatch or an assembly-pair marker
+in a development commit touching this test. No auxiliary tree is staged,
+installed, or used in a distribution.

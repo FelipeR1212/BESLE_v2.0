@@ -6,6 +6,7 @@ import unittest
 
 from acceptance import compare, full_general, guide, installed_checks
 from compare_assembly import compare as compare_pattern
+from p2_face import area_check, AREA_REFERENCE_M
 
 
 class Controls(unittest.TestCase):
@@ -25,6 +26,19 @@ class Controls(unittest.TestCase):
             self.assertEqual(len([k for k in checks if k.startswith("installed/")]),44)
             self.assertEqual(checks["installed/n8/multireg_tension"]["status"],"failed")
             self.assertEqual(checks["P2-mean/n2/P2A"]["status"],"missing")
+
+    def test_internal_area_and_historical_mean_are_distinct(self):
+        face = dict(samples=144, triangles=32, unique_vertices=25, fixed_max_abs_m=0.0,
+                    face_area_m2=1.e-4, area_mean_m=4.847861e-6, max_m=4.925610e-6)
+        self.assertEqual(area_check(face)["status"], "passed")
+        self.assertEqual(guide(4.854815e-6)["status"], "failed")
+        self.assertEqual(area_check(None)["status"], "missing")
+        for bad in (dict(triangles=31), dict(samples=143), dict(unique_vertices=24),
+                    dict(fixed_max_abs_m=1.e-12), dict(face_area_m2=1.e-5),
+                    dict(area_mean_m=face["max_m"]), dict(area_mean_m=float("nan")),
+                    dict(area_mean_m=AREA_REFERENCE_M*0.99499),
+                    dict(area_mean_m=AREA_REFERENCE_M*1.00501)):
+            self.assertEqual(area_check({**face, **bad})["status"], "failed", bad)
 
     def test_sparse_pattern(self):
         with TemporaryDirectory() as folder:

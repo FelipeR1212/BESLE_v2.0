@@ -6,7 +6,7 @@ from statistics import fmean
 import sys
 
 from check_static import field
-from p2_face import measure_face
+from p2_face import area_check, measure_face
 
 
 def measure(file, length=0.01):
@@ -86,11 +86,14 @@ def check_configured(root, results):
             # to the old solver. Never substitute the maximum for the mean.
             target = 4.926e-6
             data["guide_mean_relative_error"] = abs(data["ux"] / target - 1)
-            data["guide_mean_pass"] = math.isclose(data["ux"], target, rel_tol=0.005)
+            data["guide_mean_pass"] = data["guide_mean_relative_error"] <= 0.005
+            data["area_reference"] = area_check(data["initial_face"])
+            if data["area_reference"]["status"] != "passed":
+                raise ValueError(f"{case} failed independent face-area check: {data['area_reference']}")
             if not data["guide_mean_pass"]:
                 print(f"::warning::{case} mean ux differs from 4.926 um by more than 0.5%. "
                       f"Mean {data['ux'] * 1e6:.7f} um, maximum {data['ux_max'] * 1e6:.7f} um. "
-                      f"Transient control mean {control['ux'] * 1e6:.7f} um. Reference pending review.")
+                      f"Transient control mean {control['ux'] * 1e6:.7f} um. Historical guide discrepancy retained.")
             if data["ux"] <= 0 or control["ux"] <= 0:
                 raise ValueError("Expected nonzero positive P2 displacement")
             expect(data, dict(ux=control["ux"], ux_max=control["ux_max"]), 0.005)

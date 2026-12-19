@@ -15,6 +15,7 @@ import subprocess
 import sys
 
 from regression import CASES, FACES, BIG, RAMP, metrics
+from p2_face import area_check
 
 COMPARATOR = Path(__file__).resolve().parents[2] / "tools/compare_vtk.py"
 CONTROLLED = ("static", "transient", "legacy", "half", *FACES, "P2control", "shear", "groups1", "groups2")
@@ -94,6 +95,7 @@ def installed_checks(root, checks):
             checks["installed/"+key]=row
             if name in ("P2A","P2B"):
                 checks["P2-mean/"+key]=guide(out.get("ux"))
+                checks["P2-area/"+key]=area_check(out.get("initial_face"))
             if name=="static_shear":
                 uz=out.get("mean_uz_m")
                 checks["shear-Z/"+key]=dict(status="missing" if uz is None else
@@ -181,7 +183,12 @@ def evaluate(inputs):
         path=inputs.general/("general-"+platform)
         checks["P3/"+platform]=full_general(path)
     checks["P3/comparison"]=compare(inputs.general/"general-linux/Results",inputs.general/"general-windows/Results",50)
+    for rank in (2,4,8):
+        checks[f"P2-pair/n{rank}"]=compare(ref/f"n{rank}/P2A/Results",ref/f"n{rank}/P2B/Results",1)
+    internal = [f"{name}/n{rank}/P2{mode}" for name in ("installed","P2-area")
+                for rank in (2,4,8) for mode in ("A","B")] + [f"P2-pair/n{n}" for n in (2,4,8)]
     return dict(status="passed" if all(x["status"]=="passed" for x in checks.values()) else "blocked",
+                p2_internal="passed" if all(checks[k]["status"]=="passed" for k in internal) else "blocked",
                 scope="numerical checks only", binary_sha256=binary, tolerances=TOLERANCE, checks=checks)
 
 

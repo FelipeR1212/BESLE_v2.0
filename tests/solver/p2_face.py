@@ -10,12 +10,36 @@ import sys
 from check_static import field
 
 
+# Independent H8 solution, 48^3 cells, fixed 10 mm cube, E=200 GPa,
+# nu=0.3 and 100 MPa. Only the area integral has this reference.
+AREA_REFERENCE_M = 4.8507978449682145e-6
+P2_LIMIT = 0.005
+
+
+def area_check(face):
+    """The historic guide comparison is recorded separately, even on a pass."""
+    if not face or face.get("area_mean_m") is None:
+        return dict(status="missing")
+    value = face["area_mean_m"]
+    if not math.isfinite(value):
+        return dict(status="failed", reason="Nonfinite P2 area mean")
+    error = abs(value / AREA_REFERENCE_M - 1)
+    valid = (face.get("triangles") == 32 and face.get("unique_vertices") == 25 and
+             face.get("samples") == 144 and face.get("fixed_max_abs_m") == 0 and
+             math.isclose(face.get("face_area_m2", 0), 1.e-4, rel_tol=1.e-10))
+    return dict(status="passed" if valid and error <= P2_LIMIT else "failed",
+                measured_m=value, target_m=AREA_REFERENCE_M, relative_error=error,
+                limit=P2_LIMIT, face_and_clamp_valid=valid)
+
+
 def measure_face(tokens, x, u):
     if len(x) != 576 or len(u) != 576:
         raise ValueError("Expected 576 samples from the discontinuous P2 mesh")
     initial = [tuple(a-b for a,b in zip(p,d)) for p,d in zip(x,u)]
     loaded = {i for i,p in enumerate(initial) if abs(p[0]-0.01)<1e-10}
     fixed = [d for p,d in zip(initial,u) if abs(p[0])<1e-10]
+    if not all(math.isfinite(q) for a in (initial, u) for row in a for q in row):
+        raise ValueError("Nonfinite P2 displacement or coordinate")
     if len(loaded) != 144 or len(fixed) != 144:
         raise ValueError("Incorrect P2 geometry or VTK displacement scale")
     unique = defaultdict(list)

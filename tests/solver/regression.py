@@ -12,6 +12,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from check_cases import measure
+from p2_face import area_check
 from check_static import field
 from group_cases import build, cube
 from runtime_inventory import case_record, inventory
@@ -130,6 +131,7 @@ def metrics(case, folder, ranks, installed):
             if len(fixed) != 144 or any(any(d) for d in fixed):
                 raise ValueError("Lost a fixed sample")
             out["fixed_samples"] = len(fixed)
+            out["area_reference"] = area_check(out["initial_face"])
             out["guide_mean_pass"] = abs(out["ux"]/4.926e-6 - 1) <= 0.005
             if case == "P2B" and "NOTE: Transient=0 and Quasi_static=0" not in log:
                 raise ValueError("Missing static fallback note")
@@ -229,7 +231,7 @@ def run(installed, temp):
                                    stdout=log, stderr=subprocess.STDOUT, check=True, timeout=540)
                 result = metrics(case, folder, ranks, installed)
                 if result.get("guide_mean_pass") is False:
-                    print(f"::warning::{key} ran, but its loaded-face mean failed the 0.5% P2 criterion.")
+                    print(f"::warning::{key} ran, but its sample mean failed the historical 0.5% P2 guide criterion.")
                 print("EXECUTED", key, result, flush=True)
                 report["cases"][key] = result
             except (ValueError, OSError, subprocess.SubprocessError) as error:
@@ -251,19 +253,26 @@ def run(installed, temp):
           if "guide_mean_pass" in row}
     expected = 6 if installed else 2
     p2_status = "missing" if len(p2) != expected else "passed" if all(p2.values()) else "failed"
+    area = [row["area_reference"]["status"] for row in report["cases"].values()
+            if "area_reference" in row]
+    area_status = ("missing" if len(area)!=expected or "missing" in area else
+                   "passed" if all(s=="passed" for s in area) else "failed")
     lines = ["### BESLE regression coverage", "",
              f"- Execution checks passed for {len(report['cases'])} cases. Failures: {len(report['errors'])}.",
-             f"- P2 loaded-face means ({expected} expected): **{p2_status}**. Passed: {sum(p2.values())}.",
+             f"- Internal P2 area means ({expected} expected): **{area_status}**. Passed: {area.count('passed')}.",
+             f"- Historical P2 sample means ({expected} expected): **{p2_status}**. Passed: {sum(p2.values())}.",
              "- P3 full solve and cross-platform equivalence are separate checks.",
              "- This job alone cannot approve a release. See tests/solver/acceptance.py.", ""]
     print("\n".join(lines))
-    report["scope"] = {"P2_mean": p2_status, "P3": "not assessed", "equivalence": "not assessed"}
+    report["scope"] = {"P2_mean": p2_status, "P2_area": area_status, "P3": "not assessed", "equivalence": "not assessed"}
     (output / "summary.json").write_text(json.dumps(report, indent=2, allow_nan=False)+"\n")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"],"a",encoding="utf-8") as f:
             print("\n".join(lines),file=f)
     if report["errors"]:
         raise ValueError(report["errors"])
+    if area_status != "passed":
+        raise ValueError("Incomplete or failed P2 area test")
 
 
 if __name__ == "__main__":

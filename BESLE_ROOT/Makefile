@@ -35,6 +35,7 @@ all: $(PROGRAMS) move
 recompile: move_back $(PROGRAMS) move2
 fix: $(PROGRAMS) move2
 
+BESLE.o: src/Static_front.inc Module_Solver.o Vectors_b.o
 Model_inputs.o: Global_variables.o
 Set_parameters.o: Model_inputs.o
 Global_functions.o: BESLE_MPI.o Global_variables.o

@@ -82,6 +82,20 @@ grep -q 'NOTE: Transient=0 and Quasi_static=0' "$out/P2B/BESLE.log"
 grep -q 'Test/Mat_1.dat' "$out/groups2/BESLE.log"
 compare_results P2A P2B
 
+# Independent validation of the opt-in scratch LU on the same assembled model.
+mkdir -p "$out/front-test/"{OOC,Results}
+cp -R "$out/groups2/"{BESLE.nml,Mesh,Material,Groups} "$out/front-test/"
+(
+  cd "$out/front-test"
+  BESLE_STATIC_SOLVER=frontal BESLE_FRONT_THREADS=2 BESLE_FRONT_AUDIT=1 \
+    "$mpi" -n 2 "$bin/BESLE$suffix" > BESLE.log 2>&1 || { tail -60 BESLE.log; exit 1; }
+  grep -q 'FRONT verified right-hand sides: 2' BESLE.log
+  grep -q 'TOTAL PROCESSING TIME' BESLE.log
+)
+python3 tests/solver/audit_front.py "$out/front-test" 2 3456
+rm "$out/front-test/OOC/original.bin"
+compare_results groups2 front-test
+
 # Reproduce the old near-zero-density method independently. CI rebuilds rc1.
 mkdir -p "$out/P2control/"{Results,OOC}
 cp -R "$out/P2B/Mesh" "$out/P2B/Material" "$out/P2control/"

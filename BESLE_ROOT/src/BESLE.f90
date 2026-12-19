@@ -14,7 +14,28 @@
 !               and 3-node triangular Discontinuous elements                         !
 !====================================================================================!
 !====================================================================================!
+MODULE Static_front
+    use Global_variables, only: b, b_cte, BC_elem, B_geral, BC_groups, config_bc, nreg, &
+         quasi_static, transient, bodyforces, failure, crack, El_reg, nnos_el, &
+         n_total, nzA, scounts_A, S_E, x_BEM
+    use Vectors_b, only: b_update
+    use Module_Solver, only: trace_assembly
+    use ieee_arithmetic, only: ieee_is_finite
+    implicit none
+    private
+    public :: select_front, solve_front
+    integer, parameter :: tile=128, panel=256
+    type front_data
+        integer :: first, rows, m, k
+        integer(8) :: original, lower, upper
+        integer, allocatable :: col(:), order(:), pivot(:)
+    end type
+contains
+    include 'Static_front.inc'
+END MODULE Static_front
+
 PROGRAM Main
+    USE Static_front, ONLY: select_front, solve_front
 
 !====================================================================================!
 ! MODULES
@@ -49,7 +70,7 @@ PROGRAM Main
     REAL(8) :: ts12a, ts12b, ts13, ts14, tts
     REAL(8) :: t=0
     INTEGER :: Steps=1, step, root=0
-    LOGICAL :: fixed_static_matrix
+    LOGICAL :: fixed_static_matrix, use_front
     ts0 = 0.d0; ts1 = 0.d0; ts2 = 0.d0; ts3 = 0.d0; ts4 = 0.d0
     ts5 = 0.d0; ts6 = 0.d0; ts7 = 0.d0; ts8 = 0.d0; ts9 = 0.d0
     ts10 = 0.d0; ts11 = 0.d0; ts12a = 0.d0; ts12b = 0.d0
@@ -107,6 +128,8 @@ PROGRAM Main
 
     END IF
 
+    CALL select_front(use_front,me)
+
     !5. Compute matrices [H] and [G]
     CALL Matrices_H_G(nt,me,ts5)
 
@@ -145,8 +168,12 @@ PROGRAM Main
         END IF
 
         !7. SOLUTION [A]x = {b}
-        CALL Solver_MUMPS(me,nt,ts8, fixed_static_matrix.AND.step.GT.1, &
+        IF (use_front) THEN
+            CALL solve_front(me,nt,step,Steps,ts8)
+        ELSE
+            CALL Solver_MUMPS(me,nt,ts8, fixed_static_matrix.AND.step.GT.1, &
                           fixed_static_matrix.AND.step.LT.Steps)
+        END IF
 		
         IF (me.EQ.0) THEN
 			

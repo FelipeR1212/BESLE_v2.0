@@ -58,6 +58,13 @@ SUBROUTINE Final_Sparce_Vectors(ts1,step,nt)
 	REAL(8), ALLOCATABLE :: A_aux(:), G_aux(:), V_aux(:)
     END TYPE Cell12
     TYPE(Cell12), DIMENSION(:), ALLOCATABLE :: S_E_aux
+    CHARACTER(8) :: audit
+    INTEGER :: audit_unit, audit_status
+    LOGICAL :: trace_values
+
+    CALL GET_ENVIRONMENT_VARIABLE('BESLE_FRONT_AUDIT',audit,STATUS=audit_status)
+    trace_values=audit_status==0 .AND. audit=='1'
+    IF (trace_values) OPEN(NEWUNIT=audit_unit,FILE='cutoff.txt',STATUS='NEW',ACTION='WRITE')
 
 
     CALL SYSTEM_CLOCK(t0, rate) ! Initializates the time counter
@@ -272,7 +279,11 @@ SUBROUTINE Final_Sparce_Vectors(ts1,step,nt)
 								val = 0.d0
 							END IF
 							
-		                    IF (ABS(val) .GT. Tol) THEN
+		                    IF (trace_values) THEN
+                                IF (ABS(val)>0.d0 .AND. ABS(val)<2.d0*Tol) &
+                                    WRITE(audit_unit,'(2(I0,1X),ES24.16E3,1X,L1)') fi,pos+ind,val,ABS(val)>Tol
+                            END IF
+                            IF (ABS(val) .GT. Tol) THEN
 
 		                        nzA = nzA + 1
 		                        							
@@ -398,6 +409,10 @@ SUBROUTINE Final_Sparce_Vectors(ts1,step,nt)
 
 							END IF
 
+                            IF (trace_values) THEN
+                                IF (ABS(val)>0.d0 .AND. ABS(val)<2.d0*Tol) &
+                                    WRITE(audit_unit,'(2(I0,1X),ES24.16E3,1X,L1)') fi,pos+ind,val,ABS(val)>Tol
+                            END IF
                             IF (ABS(val) .GT. Tol) THEN
                                 nzA = nzA + 1
                                 								
@@ -498,6 +513,10 @@ SUBROUTINE Final_Sparce_Vectors(ts1,step,nt)
 	
 							END IF
 
+                            IF (trace_values) THEN
+                                IF (ABS(val)>0.d0 .AND. ABS(val)<2.d0*Tol) &
+                                    WRITE(audit_unit,'(2(I0,1X),ES24.16E3,1X,L1)') fi,pos+ind,val,ABS(val)>Tol
+                            END IF
                             IF (ABS(val) .GT. Tol) THEN
                                 nzA = nzA + 1
                                 								
@@ -551,6 +570,10 @@ SUBROUTINE Final_Sparce_Vectors(ts1,step,nt)
 	
 							END IF
 							
+                            IF (trace_values) THEN
+                                IF (ABS(val)>0.d0 .AND. ABS(val)<2.d0*Tol) &
+                                    WRITE(audit_unit,'(2(I0,1X),ES24.16E3,1X,L1)') fi,pos+ind,val,ABS(val)>Tol
+                            END IF
                             IF (ABS(val) .GT. Tol) THEN
                                 nzA = nzA + 1
                                 								
@@ -656,6 +679,10 @@ SUBROUTINE Final_Sparce_Vectors(ts1,step,nt)
 
 							END IF
 
+                            IF (trace_values) THEN
+                                IF (ABS(val)>0.d0 .AND. ABS(val)<2.d0*Tol) &
+                                    WRITE(audit_unit,'(2(I0,1X),ES24.16E3,1X,L1)') fi,pos+ind,val,ABS(val)>Tol
+                            END IF
                             IF (ABS(val) .GT. Tol) THEN
                                 nzA = nzA + 1
                                											
@@ -730,6 +757,7 @@ SUBROUTINE Final_Sparce_Vectors(ts1,step,nt)
         IF (Failure.EQ.0) DEALLOCATE(H_G(i)%H,H_G(i)%G)
     END DO
 
+    IF (trace_values) CLOSE(audit_unit)
     DEALLOCATE(ID_block_reg,ID_index_reg,columns)
 	
 	ALLOCATE(S_E(nt_sub)) 

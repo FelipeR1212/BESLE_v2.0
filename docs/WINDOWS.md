@@ -118,6 +118,12 @@ the workspace margin and available memory. With automatic workspace sizing,
   `MUMPS out-of-core (ICNTL(22))` in the log for the effective mode.
 Provide disk space in the project for out-of-core data.
 
+On static interfaces with at most 8,192 unknowns and more than three
+MUMPS workers, this development build requests an unsplit last front
+with `ICNTL(13) = number of workers`. The distributed input and MPI world
+size are unchanged. The log records the threshold. The large General
+model and transient solver retain their previous settings.
+
 On linear static models the solver retains the LU factors while changing
 the load vector at each increment. This reduces repeated work. The first
 factorization still needs enough memory for the full system. For example,
@@ -220,3 +226,22 @@ scope and limitations.
 Because the installer is intentionally unsigned, Windows SmartScreen may display
 a warning. The release will include a SHA-256 file so users can verify the exact
 download before running it.
+
+
+## Numerical verification on Windows
+
+Use the matching revision of `tests/solver/Validate-BESLE.ps1` with a
+64-bit PowerShell process. Supply the full installed commit through
+`-ExpectedCommit` or an adjacent `BUILD_COMMIT.txt`. Add
+`-RequireWindows11X64` to reject Windows Server, ARM64 and 32-bit shells
+before the first simulation. The result records the machine type, the
+installed MS-MPI and OpenBLAS file identities, each observed kernel and the
+output file hashes. A passing result covers the quick and cube checks only.
+The interactive installation, project editing, history and preservation
+after uninstall require separate observations on the target desktop.
+
+The optional CI test `tests/solver/installed_matrix.py` runs only on a
+dedicated Windows test machine. It records the DLLs mapped by live solver
+processes as well as the installed file hashes. The P0 check uses all 200
+increments of the half-load project. A repeatable BLAS kernel alone does
+not guarantee identical transient fields across different builds.

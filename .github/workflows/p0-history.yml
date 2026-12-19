@@ -1,0 +1,108 @@
+name: Windows P0 source and optimization controls
+
+on:
+  push:
+    branches: [feature/windows-2.1.1]
+    paths:
+      - 'tests/solver/history_matrix.py'
+      - '.github/workflows/p0-history.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  MSMPI_PROGRESS_SPIN_LIMIT: "16"
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 38
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [a, b]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          ref: f338c966fc9357b2915934f80e24dcbf901d646a
+          path: source-history
+          persist-credentials: false
+      - name: Install the process monitor
+        run: python -m pip install psutil==7.0.0
+      - name: Install Microsoft MPI runtime
+        shell: pwsh
+        run: |
+          $url = "https://download.microsoft.com/download/a/5/2/a5207ca5-1203-491a-8fb8-906fd68ae623/msmpisetup.exe"
+          $destination = Join-Path $env:RUNNER_TEMP "msmpisetup.exe"
+          $expected = "C305CE3F05D142D519F8DD800D83A4B894FC31BCAD30512CEFB557FEACCBE8B4"
+          Invoke-WebRequest -Uri $url -OutFile $destination
+          $actual = (Get-FileHash -Path $destination -Algorithm SHA256).Hash
+          if ($actual -ne $expected) {
+            throw "Unexpected Microsoft MPI installer hash: $actual"
+          }
+          $process = Start-Process -FilePath $destination -ArgumentList "-unattend" -Wait -PassThru
+          if ($process.ExitCode -ne 0) {
+            throw "Microsoft MPI installation failed with exit code $($process.ExitCode)"
+          }
+
+      - name: Install UCRT64 build toolchain
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+            python
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-gcc-fortran
+            mingw-w64-ucrt-x86_64-msmpi
+            mingw-w64-ucrt-x86_64-mumps
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+
+      - name: Configure
+        shell: msys2 {0}
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_Fortran_COMPILER=/ucrt64/bin/mpifort.exe \
+            -DCMAKE_PREFIX_PATH=/ucrt64 -DBESLE_BUILD_AUXILIARIES=OFF -DBESLE_BUILD_SOLVER_TESTS=ON
+
+          cmake --build build --parallel 2 --target BESLE
+          echo "LAB_UCRT=$(cygpath -w /ucrt64/bin)" >> "$GITHUB_ENV"
+      - name: Build the historical solver and both arithmetic controls
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          source tests/solver/profiles.sh
+          build_profile build-fast
+          test "$(git -C source-history rev-parse HEAD)" = "f338c966fc9357b2915934f80e24dcbf901d646a"
+          for file in Mesh/Box/Transient.dat Material/Data/Isotropic/Material_9.dat; do
+            python3 -c 'import sys; from pathlib import Path; a,b=map(Path,sys.argv[1:]); assert a.read_bytes().replace(b"\r\n",b"\n")==b.read_bytes().replace(b"\r\n",b"\n")' "BESLE_ROOT/$file" "source-history/BESLE_ROOT/$file"
+          done
+          for mode in history history-strict; do
+            flags=()
+            if [[ $mode == history-strict ]]; then
+              flags+=("-DCMAKE_PROJECT_BESLE_INCLUDE=$(cygpath -m "$PWD/tests/solver/strict-reference.cmake")")
+            fi
+            cmake -S source-history -B "build-$mode" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_Fortran_COMPILER=/ucrt64/bin/mpifort.exe -DCMAKE_PREFIX_PATH=/ucrt64 \
+              -DBESLE_BUILD_AUXILIARIES=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON "${flags[@]}"
+            cmake --build "build-$mode" --parallel 2 --target BESLE
+          done
+      - name: Run the same 200 steps in all four builds
+        run: python tests/solver/history_matrix.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p0-history-${{ matrix.test }}
+          path: validation/lab/
+          if-no-files-found: error
+          retention-days: 14

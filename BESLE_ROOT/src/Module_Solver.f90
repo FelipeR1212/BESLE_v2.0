@@ -82,12 +82,16 @@
 
         mumps_par%ICNTL(14) = 50
         IF (Transient.EQ.0.AND.nreg.GT.1) THEN
-          ! Keep distributed assembly and factorization. Assign only the
-          ! final dense root to one worker for static interface problems.
-          ! The default solve repeatedly stalled with seven MS-MPI
-          ! workers and a separate host in the three-region test.
+          ! Keep the assembled matrix distributed across nt-1 workers.
+          ! With a sequential root, MUMPS may still split it when the
+          ! number of workers exceeds ICNTL(13). For small interfaces
+          ! with more than three workers keep that last front intact.
           mumps_par%ICNTL(13) = 1
+          IF (nt>4 .AND. INT(N_total,8)*N_total <= 67108864_8) THEN
+            mumps_par%ICNTL(13) = nt-1
+          END IF
           WRITE(*,*) '    -- Static interfaces: sequential MUMPS root.'
+          WRITE(*,'(A,I0)') ' MUMPS root threshold (ICNTL(13)): ',mumps_par%ICNTL(13)
         END IF
         mumps_par%ICNTL(22) = Out_of_core
         ! For small static interface matrices, skip asynchronous disk I/O.

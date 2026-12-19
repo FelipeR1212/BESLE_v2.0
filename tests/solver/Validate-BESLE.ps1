@@ -3,6 +3,7 @@ param(
     [string]$App = (Join-Path $env:ProgramFiles "BESLE\2.1.1"),
     [string]$OutputRoot = (Join-Path ([Environment]::GetFolderPath("MyDocuments")) "BESLE\2.1.1\checks"),
     [string]$ExpectedCommit,
+    [switch]$RequireWindows11X64,
     [string]$Fixtures = (Join-Path $PSScriptRoot "config")
 )
 
@@ -24,6 +25,9 @@ $report = [ordered]@{
     os = $os.Caption
     build = $os.BuildNumber
     architecture = $machine
+    cpu_model = $cpu.Name
+    logical_processors = $cpu.NumberOfLogicalProcessors
+    powershell_64bit = [Environment]::Is64BitProcess
     windows11_client = $desktop
     windows11_native_x64 = ($desktop -and $machine -eq "x64")
     checked_files = 0
@@ -87,6 +91,17 @@ function Test-Response([string]$File, [string]$Name) {
 }
 
 try {
+    if ($RequireWindows11X64 -and (!$report.windows11_native_x64 -or !$report.powershell_64bit)) {
+        $report.status = "unsupported_target"
+        throw "This check requires a native x64 Windows 11 client and 64-bit PowerShell."
+    }
+    $mpi = Join-Path $env:ProgramFiles "Microsoft MPI\Bin\mpiexec.exe"
+    $runtime = Join-Path $env:SystemRoot "System32\msmpi.dll"
+    $report.mpi_version = (Get-Item -LiteralPath $runtime).VersionInfo.FileVersion
+    $report.mpi_sha256 = (Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash
+    $report.mpiexec_sha256 = (Get-FileHash -LiteralPath $mpi -Algorithm SHA256).Hash
+    $report.binary_sha256 = (Get-FileHash -LiteralPath (Join-Path $App "BESLE.exe") -Algorithm SHA256).Hash
+    $report.openblas_sha256 = (Get-FileHash -LiteralPath (Join-Path $App "libopenblas.dll") -Algorithm SHA256).Hash
     if (!$ExpectedCommit) { $ExpectedCommit = (Get-Content (Join-Path $PSScriptRoot "BUILD_COMMIT.txt") -Raw).Trim() }
     $version = Get-Content -LiteralPath (Join-Path $App "VERSION")
     if ($ExpectedCommit -notmatch '^[0-9a-f]{40}$' -or $version[-1] -ne "Git commit $ExpectedCommit") {
@@ -132,7 +147,15 @@ try {
         }
         $files = @(Get-ChildItem -LiteralPath (Join-Path $dir "Results") -Filter "*.vtk")
         if ($files.Count -ne 1) { throw "$case expected a single VTK file." }
+        $profile = Get-Content -Raw -LiteralPath (Join-Path $dir "Results\numerical-profile.json") | ConvertFrom-Json
+        if ($profile.executable_sha256 -ne $report.binary_sha256 -or
+            $profile.openblas_sha256 -ne $report.openblas_sha256 -or
+            $profile.mpi_processes -ne 2 -or $profile.profile -ne "Standard" -or $profile.frontal_lu -or
+            @($profile.observed_kernels).Count -ne 1 -or !$profile.observed_kernels[0]) {
+            throw "$case numerical profile does not match the installed program."
+        }
         $report.cases[$case] = Test-Response $files[0].FullName $case
+        $report.cases[$case].numerical_profile = $profile
     }
     if ([math]::Abs($report.cases.P2A.mean_um - $report.cases.P2B.mean_um) -gt 1e-8) {
         throw "P2-A and P2-B disagree."

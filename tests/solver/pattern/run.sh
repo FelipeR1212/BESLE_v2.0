@@ -63,6 +63,6 @@ for mode in fast strict; do
   python3 tests/solver/audit_front.py "$dir" 57 77760
   if [[ "$mode" = fast ]]; then grep -q 'PATTERN_ASSEMBLY_ONLY' "$dir/BESLE.log"; fi
 done
-cmp "$dest/fast/input.sha256" "$dest/strict/input.sha256"
+python3 tests/solver/pattern/record.py "$dest" --inputs-only
 python3 tests/solver/check_p3.py "$dest/strict"
 python3 tests/solver/pattern/record.py "$dest"

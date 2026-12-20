@@ -14,7 +14,9 @@ from phase4 import ENV, ROOT, exe, mpi, monitor, write
 from regression import inputs, metrics, RAMP, BIG
 
 
-def collect(out, app=None, environment=None):
+def collect(out, app=None, environment=None, ranks=8):
+    if ranks not in (2, 4, 8):
+        raise ValueError('Expected 2, 4 or 8 MPI processes')
     windows = app is not None
     if windows != (os.name == "nt"):
         raise ValueError("Expected an installed Windows or direct Linux run")
@@ -28,9 +30,9 @@ def collect(out, app=None, environment=None):
         env.update(OPENBLAS_CORETYPE="Sandybridge", BESLE_STRESS_RECOVERY="balanced", BESLE_DRM_MASS="solve")
         env.pop("BESLE_LOCAL_SHARED_CPU", None)
         binary = exe
-        command = [mpi, "-n", "8", binary]
+        command = [mpi, "-n", str(ranks), binary]
     for case in ("static_shear_supported", RAMP, BIG):
-        print("Reproducible eight-process test", case, flush=True)
+        print("Reproducible test", ranks, case, flush=True)
         dest = out/"controlled"/case
         dest.mkdir(parents=True)
         with TemporaryDirectory(prefix="BESLE controlled ") as tmp:
@@ -48,7 +50,7 @@ def collect(out, app=None, environment=None):
                 for number in (7, 9):
                     path = f"Material/Data/Isotropic/Material_{number}.dat"
                     shutil.copyfile(ROOT/"BESLE_ROOT"/path, folder/path)
-            inputs(folder, case, 8)
+            inputs(folder, case, ranks)
             files = {BIG: ["Mesh/Box/Bar.dat", "Material/Data/Isotropic/Material_9.dat"],
                      RAMP: ["Mesh/Model.dat", "Material/Test/List_Mat.dat", "Material/Test/Mat_0.dat",
                             "Material/Test/Mat_1.dat", "Groups/BCs_1.dat", "Groups/BCs_2.dat"],
@@ -78,4 +80,4 @@ def collect(out, app=None, environment=None):
                 if (profile["drm_mass_solves"]!=masses or profile["profile"] != "Reproducible" or profile["observed_kernels"] != ["Sandybridge"] or
                         profile["executable_sha256"].lower() != trace["binary"]["sha256"]):
                     raise ValueError("Different launcher profile or executable")
-            write(dest/"metrics.json", metrics(case, dest, 8, windows))
+            write(dest/"metrics.json", metrics(case, dest, ranks, windows))

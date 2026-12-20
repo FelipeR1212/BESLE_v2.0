@@ -70,7 +70,7 @@ PROGRAM Main
     REAL(8) :: ts12a, ts12b, ts13, ts14, tts
     REAL(8) :: t=0
     INTEGER :: Steps=1, step, root=0
-    LOGICAL :: fixed_static_matrix, use_front
+    LOGICAL :: fixed_matrix, use_front
     ts0 = 0.d0; ts1 = 0.d0; ts2 = 0.d0; ts3 = 0.d0; ts4 = 0.d0
     ts5 = 0.d0; ts6 = 0.d0; ts7 = 0.d0; ts8 = 0.d0; ts9 = 0.d0
     ts10 = 0.d0; ts11 = 0.d0; ts12a = 0.d0; ts12b = 0.d0
@@ -142,7 +142,7 @@ PROGRAM Main
     ! Keep workers at the same assembly boundary as the legacy runtime.
     CALL MPI_Barrier(MPI_COMM_WORLD,mpierr)
     ! With linear static loads, only the right-hand side changes.
-    fixed_static_matrix = Quasi_static.EQ.1 .AND. Failure.EQ.0 .AND. Transient.EQ.0
+    fixed_matrix = Quasi_static.EQ.1 .AND. Failure.EQ.0 .AND. Transient.EQ.0
     DO step=1,Steps
 
         IF (me.EQ.0) THEN
@@ -171,8 +171,16 @@ PROGRAM Main
         IF (use_front) THEN
             CALL solve_front(me,nt,step,Steps,ts8)
         ELSE
-            CALL Solver_MUMPS(me,nt,ts8, fixed_static_matrix.AND.step.GT.1, &
-                          fixed_static_matrix.AND.step.LT.Steps)
+            ! For this linear, constant-dt case A is assembled only at step 1.
+            ! b_update still recomputes the load and displacement history every step.
+            ! Only rank zero knows the size, density and local launch profile.
+            IF (step==1 .AND. Steps>1 .AND. Transient==1 .AND. nt>4) THEN
+                IF (me==0) fixed_matrix = shared_transient_block(nt) .AND. nreg>1 .AND. &
+                    Crack==0 .AND. Bodyforces==0 .AND. BC_groups==0 .AND. Iteration==0
+                CALL MPI_BCAST(fixed_matrix,1,MPI_LOGICAL,root,MPI_COMM_WORLD,mpierr)
+            END IF
+            CALL Solver_MUMPS(me,nt,ts8, fixed_matrix.AND.step.GT.1, &
+                          fixed_matrix.AND.step.LT.Steps)
         END IF
 		
         IF (me.EQ.0) THEN

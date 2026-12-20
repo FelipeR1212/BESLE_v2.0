@@ -13,6 +13,24 @@
 
       CONTAINS
 
+!     Evaluate only on the host, after assembly. This is also the guard
+!     for retaining a small linear transient's single in-memory factor.
+      LOGICAL FUNCTION shared_transient_block(nt)
+      IMPLICIT NONE
+      INTEGER, INTENT(IN) :: nt
+      INTEGER(8) :: dense_size
+      INTEGER :: shared_status, recovery_status
+      CHARACTER(8) :: shared_cpu, postprocessor
+      shared_transient_block = .FALSE.
+      IF (nt<=4 .OR. Transient/=1 .OR. Failure/=0 .OR. Working_memory/=0) RETURN
+      CALL GET_ENVIRONMENT_VARIABLE('BESLE_LOCAL_SHARED_CPU',shared_cpu,STATUS=shared_status)
+      CALL GET_ENVIRONMENT_VARIABLE('BESLE_STRESS_RECOVERY',postprocessor,STATUS=recovery_status)
+      IF (shared_status/=0 .OR. recovery_status/=0) RETURN
+      dense_size=INT(N_total,8)*N_total
+      shared_transient_block = shared_cpu=='1' .AND. postprocessor=='balanced' .AND. &
+          dense_size<=33554432_8 .AND. nzA>=(dense_size+7_8)/8_8
+      END FUNCTION shared_transient_block
+
       SUBROUTINE Solver_MUMPS(me,nt,time,reuse,keep)
 
       USE mpi
@@ -21,8 +39,6 @@
       TYPE (DMUMPS_STRUC), SAVE :: mumps_par
       LOGICAL, OPTIONAL, INTENT(IN) :: reuse, keep
       LOGICAL :: solve_only, keep_factors, local_dense
-      CHARACTER(8) :: shared_cpu, postprocessor
-      INTEGER(8) :: dense_size
       INTEGER IERR, I
       !REAL(8), ALLOCATABLE :: b(:,:), A_values(:)
       !INTEGER, ALLOCATABLE :: rows_A(:), columns_A(:)
@@ -48,7 +64,11 @@
       IF (solve_only) THEN
         IF (me.EQ.0) THEN
           mumps_par%RHS = b(:,1)
-          WRITE(*,*) '    -- Reuse static LU factors for updated load.'
+          IF (Transient==1) THEN
+            WRITE(*,*) '    -- Reuse transient LU factors for updated right-hand side.'
+          ELSE
+            WRITE(*,*) '    -- Reuse static LU factors for updated load.'
+          END IF
         END IF
         mumps_par%JOB = 3
       ELSE
@@ -83,7 +103,6 @@
       IF ( mumps_par%MYID .eq. 0 ) THEN
 
         mumps_par%ICNTL(14) = 50
-        dense_size=INT(N_total,8)*N_total
         IF (Transient.EQ.0.AND.nreg.GT.1) THEN
           ! Keep the assembled matrix distributed across nt-1 workers.
           ! With a sequential root, MUMPS may still split it when the
@@ -107,11 +126,7 @@
         ! Only the opt-in linear transient profile uses one symbolic block
         ! in this case. Keep all MPI ranks for assembly, input and solve.
         ! Limit a dense factor to 256 MiB and at most 8x the input entries.
-        CALL GET_ENVIRONMENT_VARIABLE('BESLE_LOCAL_SHARED_CPU',shared_cpu)
-        CALL GET_ENVIRONMENT_VARIABLE('BESLE_STRESS_RECOVERY',postprocessor)
-        local_dense = shared_cpu=='1' .AND. postprocessor=='balanced' .AND. nt>4 .AND. &
-            Transient==1 .AND. Failure==0 .AND. Working_memory==0 .AND. &
-            dense_size<=33554432_8 .AND. nzA>=(dense_size+7_8)/8_8
+        local_dense = shared_transient_block(nt)
         IF (local_dense) THEN
           mumps_par%ICNTL(6) = 0
           mumps_par%ICNTL(13) = nt - 1

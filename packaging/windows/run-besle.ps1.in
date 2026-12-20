@@ -467,6 +467,7 @@ public static class BesleCpu {
         stress_recovery = $recovery
         local_cpus = [Environment]::ProcessorCount
         transient_single_block = $trace.Contains("MUMPS shared CPU transient, single block")
+        transient_reuses = [regex]::Matches($trace, "Reuse transient LU factors").Count
         scotch_requested = $trace.Contains("Requesting SCOTCH for small static interfaces")
         executable_sha256 = (Get-BesleFileDigest -FilePath $executable)
         openblas_sha256 = $blasHash

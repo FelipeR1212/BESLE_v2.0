@@ -114,7 +114,8 @@ arrays also consume RAM. For workspace errors such as `-9` or `-19` review
 the workspace margin and available memory. With automatic workspace sizing,
   static interface models with at most 8,192 unknowns use in-memory factors.
   This threshold limits a dense input matrix to 512 MiB, not total memory.
-  Other cases use the configured `Out_of_core` value (default 1). Check
+  Outside this and the shared-CPU case below, the configured
+  `Out_of_core` value applies (default 1). Check
   `MUMPS out-of-core (ICNTL(22))` in the log for the effective mode.
 Provide disk space in the project for out-of-core data.
 
@@ -122,7 +123,7 @@ On static interfaces with at most 8,192 unknowns and more than three
 MUMPS workers, this development build requests an unsplit last front
 with `ICNTL(13) = number of workers`. The distributed input and MPI world
 size are unchanged. The log records the threshold. The large General
-model and transient solver retain their previous settings.
+model retains its previous settings.
 
 On linear static models the solver retains the LU factors while changing
 the load vector at each increment. This reduces repeated work. The first
@@ -220,8 +221,13 @@ when the input occupies at least one eighth of the dense pattern, the
 memory limit is automatic and a dense double-precision factor fits in
 256 MiB. This bound excludes other work arrays and copies. The factor is
 held in memory and processed by one worker. Assembly and matrix transfers
-remain distributed. Check `transient_single_block` in the profile. When
-runtime is important, avoid requesting more processes than logical CPUs.
+remain distributed. With a fixed time step, multiple regions, face loads,
+no cracks, no failure and no body forces, this path retains the same LU
+factorization for subsequent right-hand sides. Each step still updates
+the prescribed load and displacement history and solves the system.
+Check `transient_single_block` and `transient_reuses` in the profile.
+For a 200-step run that qualifies, expect one initialization and 199
+reuses. Avoid requesting more processes than logical CPUs for speed.
 
 The Windows installer tests require two, four and eight processes for the
 one-step example. They check the actual rank count and compare every VTK

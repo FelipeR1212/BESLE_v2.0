@@ -1,0 +1,78 @@
+"""Collect the three sensitive regression inputs under the reproducible profile.
+
+Keep these separate from the 44 automatic checks and the original shear
+fixture. The full-field comparison runs on the stored Linux and Windows VTKs.
+"""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
+
+from phase4 import ENV, ROOT, exe, mpi, monitor, write
+from regression import inputs, metrics, RAMP, BIG
+
+
+def collect(out, app=None, environment=None):
+    windows = app is not None
+    if windows != (os.name == "nt"):
+        raise ValueError("Expected an installed Windows or direct Linux run")
+    env = (environment if windows else ENV).copy()
+    if windows:
+        system = Path(os.environ["SystemRoot"])/"System32"
+        ps = system/"WindowsPowerShell/v1.0/powershell.exe"
+        binary = app/"BESLE.exe"
+        command = [system/"cmd.exe", "/d", "/c", "run-reproducible.cmd"]
+    else:
+        env.update(OPENBLAS_CORETYPE="Sandybridge", BESLE_STRESS_RECOVERY="balanced")
+        env.pop("BESLE_LOCAL_SHARED_CPU", None)
+        binary = exe
+        command = [mpi, "-n", "8", binary]
+    for case in ("static_shear_supported", RAMP, BIG):
+        print("Reproducible eight-process test", case, flush=True)
+        dest = out/"controlled"/case
+        dest.mkdir(parents=True)
+        with TemporaryDirectory(prefix="BESLE controlled ") as tmp:
+            root = Path(tmp)/"Projects"
+            if windows:
+                subprocess.run([ps, "-NoProfile", "-ExecutionPolicy", "Bypass",
+                                "-File", app/"run-besle.ps1", "-Mode", "Create",
+                                "-OutputRoot", root, "-NoPause"],
+                               env=env, check=True, timeout=90, stdin=subprocess.DEVNULL)
+                folder, = root.iterdir()
+            else:
+                folder = root
+                for d in ("Mesh/Box", "Material/Data/Isotropic", "OOC", "Results"):
+                    (folder/d).mkdir(parents=True)
+                for number in (7, 9):
+                    path = f"Material/Data/Isotropic/Material_{number}.dat"
+                    shutil.copyfile(ROOT/"BESLE_ROOT"/path, folder/path)
+            inputs(folder, case, 8)
+            files = {BIG: ["Mesh/Box/Bar.dat", "Material/Data/Isotropic/Material_9.dat"],
+                     RAMP: ["Mesh/Model.dat", "Material/Test/List_Mat.dat", "Material/Test/Mat_0.dat",
+                            "Material/Test/Mat_1.dat", "Groups/BCs_1.dat", "Groups/BCs_2.dat"],
+                     "static_shear_supported": ["Mesh/Tests/cube.dat", "Material/Data/Isotropic/Material_7.dat"]}
+            for path in files[case]:
+                (dest/path).parent.mkdir(exist_ok=True, parents=True)
+                shutil.copyfile(folder/path, dest/path)
+            try:
+                trace = monitor(command, folder, env, dest, binary, 540,
+                                "console.log" if windows else "BESLE.log")
+            finally:
+                for name in ("BESLE.nml", "BESLE-used.nml", "BESLE.log", "console.log"):
+                    if (folder/name).is_file():
+                        shutil.copyfile(folder/name, dest/name)
+                if (folder/"Results").exists():
+                    shutil.copytree(folder/"Results", dest/"Results")
+            log = (dest/"BESLE.log").read_text(encoding="utf-16" if windows else "utf-8", errors="replace")
+            expected = "balanced DGESV" if case == BIG else "legacy inverse"
+            if (trace["exit"] or "timeout" in trace or "Core: Sandybridge" not in log or
+                    "Stress recovery: "+expected not in log or "Reuse transient LU factors" in log):
+                raise ValueError("Incomplete calculation or unexpected recovery")
+            if windows:
+                profile = json.loads((dest/"Results/numerical-profile.json").read_text())
+                if (profile["profile"] != "Reproducible" or profile["observed_kernels"] != ["Sandybridge"] or
+                        profile["executable_sha256"].lower() != trace["binary"]["sha256"]):
+                    raise ValueError("Different launcher profile or executable")
+            write(dest/"metrics.json", metrics(case, dest, 8, windows))

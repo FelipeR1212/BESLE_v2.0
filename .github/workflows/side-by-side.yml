@@ -1,0 +1,51 @@
+name: BESLE installer coexistence
+
+on:
+  push:
+    branches: [feature/windows-2.1.1]
+    paths:
+      - .github/workflows/side-by-side.yml
+      - tests/solver/side_by_side.py
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  coexist:
+    if: github.repository == 'FelipeR1212/BESLE_v2.0'
+    strategy:
+      fail-fast: false
+      matrix:
+        install: [old, new]
+        remove: [old, new]
+    name: Install ${{ matrix.install }} first, remove ${{ matrix.remove }} first
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: phase3-installer-1
+          path: installers
+          run-id: 50655233348
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Get the published 2.1.0-rc1 installer
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release download v2.1.0-rc1 --repo FelipeR1212/BESLE_v2.0 --pattern BESLE-2.1.0-Windows-x64-Setup.exe --dir installers
+      - name: Check pinned packages, projects, history and removal
+        env:
+          HOST_KIND: ${{ runner.environment }}
+        run: python -u tests/solver/side_by_side.py ${{ matrix.install }} ${{ matrix.remove }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coexist-${{ matrix.install }}-${{ matrix.remove }}
+          path: evidence
+          if-no-files-found: warn

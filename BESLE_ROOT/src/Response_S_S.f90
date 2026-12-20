@@ -18,6 +18,26 @@ SUBROUTINE Strain_Stress(ts1,step)
     INTEGER :: step, i, n_el, el, j, nelem
     REAL(8) :: Normal_face(3), grad_u_el(3,9), Strain_el(3,6)
     REAL(8) :: sigma_el(3,6)
+    CHARACTER(LEN=24) :: recovery_mode
+    INTEGER :: env_status
+    LOGICAL :: use_balanced
+
+    ! Select the local postprocessor once per step on rank zero. Neither
+    ! the global BEM matrix nor its MPI factorization changes here.
+    CALL GET_ENVIRONMENT_VARIABLE('BESLE_STRESS_RECOVERY',recovery_mode,STATUS=env_status)
+    IF (env_status==1) recovery_mode=''
+    IF (env_status<0 .OR. env_status>1 .OR. &
+        (recovery_mode/='' .AND. recovery_mode/='legacy' .AND. recovery_mode/='balanced')) THEN
+        CALL recovery_error('Expected BESLE_STRESS_RECOVERY=balanced or legacy',0,env_status)
+    END IF
+    use_balanced = recovery_mode=='balanced' .AND. Transient==1 .AND. Failure==0
+    IF (step==1) THEN
+        IF (use_balanced) THEN
+            WRITE(*,'(A)') ' Stress recovery: balanced DGESV'
+        ELSE
+            WRITE(*,'(A)') ' Stress recovery: legacy inverse'
+        END IF
+    END IF
     
     CALL SYSTEM_CLOCK(t0, rate) ! Initializates the time counter
     WRITE (*,*) '----------------------------------------------------------------------------'
@@ -41,7 +61,7 @@ SUBROUTINE Strain_Stress(ts1,step)
 	    	Normal_face = NORMAL_VEC_Def(el,:)
 
             ! Gradient of displacement field 
-            CALL gradient_u(i,el,Normal_face,grad_u_el,sigma_el)
+            CALL gradient_u(i,el,Normal_face,grad_u_el,sigma_el,use_balanced)
 
             ! Strain and stress tensor 
             CALL strain_t(i,grad_u_el,Strain_el)    
@@ -147,7 +167,10 @@ SUBROUTINE strain_t(reg,grad_u_el,Strain_el)
 
 END SUBROUTINE strain_t
 !===============================================================================!
-SUBROUTINE gradient_u(reg,el,n,grad_u_el,sigma_el)
+SUBROUTINE gradient_u(reg,el,n,grad_u_el,sigma_el,use_balanced)
+
+    LOGICAL, INTENT(IN) :: use_balanced
+    REAL(8) :: node_rhs(15,3)
 
     INTEGER :: el, no1, no2, no3, reg, i
     REAL(8) :: n(3), grad_u_el(3,9), x_el_aux(15,1)
@@ -283,6 +306,19 @@ SUBROUTINE gradient_u(reg,el,n,grad_u_el,sigma_el)
     Mat(7:9,1:15) = N_0
     Mat(10:15,1:15) = O_D
     
+    IF (use_balanced) THEN
+        IF (nnos_el/=3) CALL recovery_error('Expected three element nodes',el,nnos_el)
+        node_rhs(1:6,:) = 0.d0
+        node_rhs(7:9,:) = TRANSPOSE(t_el)
+        DO i=1,3
+            node_rhs(10:15,i) = (/dudqsi,dvdqsi,dwdqsi,dudeta,dvdeta,dwdeta/)
+        END DO
+        CALL recover_balanced(Mat,node_rhs,el)
+        sigma_el = TRANSPOSE(node_rhs(1:6,:))
+        grad_u_el = TRANSPOSE(node_rhs(7:15,:))
+        RETURN
+    END IF
+
     ! Inverse
     M = 15
     N1 = 15
@@ -313,5 +349,45 @@ SUBROUTINE gradient_u(reg,el,n,grad_u_el,sigma_el)
     END DO
 
 END SUBROUTINE gradient_u
+!===============================================================================!
+SUBROUTINE recover_balanced(matrix,rhs,el)
+    USE, INTRINSIC :: ieee_arithmetic, ONLY: ieee_is_finite
+    IMPLICIT NONE
+    REAL(8), INTENT(INOUT) :: matrix(15,15),rhs(15,3)
+    INTEGER, INTENT(IN) :: el
+    INTEGER :: piv(15),info,i
+    REAL(8) :: stiffness,row_scale(15)
+
+    ! Ax=b, x=D y, D=diag(s I_6, I_9). Scale each row of AD and b
+    ! together. Factor only once for the three nodal right-hand sides.
+    IF (.NOT.ALL(ieee_is_finite(matrix)) .OR. .NOT.ALL(ieee_is_finite(rhs))) &
+        CALL recovery_error('Nonfinite local system',el,0)
+    stiffness=MAXVAL(ABS(matrix(1:6,7:15)))
+    IF (stiffness<=0.d0) CALL recovery_error('Invalid stiffness scale',el,0)
+    matrix(:,1:6)=matrix(:,1:6)*stiffness
+    row_scale=MAXVAL(ABS(matrix),DIM=2)
+    IF (ANY(row_scale<=0.d0) .OR. .NOT.ALL(ieee_is_finite(row_scale))) &
+        CALL recovery_error('Invalid local row scale',el,0)
+    DO i=1,15
+        matrix(i,:)=matrix(i,:)/row_scale(i)
+        rhs(i,:)=rhs(i,:)/row_scale(i)
+    END DO
+    CALL DGESV(15,3,matrix,15,piv,rhs,15,info)
+    IF (info/=0) CALL recovery_error('Local DGESV failed',el,info)
+    rhs(1:6,:)=rhs(1:6,:)*stiffness
+    IF (.NOT.ALL(ieee_is_finite(rhs))) CALL recovery_error('Nonfinite local solution',el,0)
+END SUBROUTINE recover_balanced
+!===============================================================================!
+SUBROUTINE recovery_error(message,el,status_code)
+    USE mpi, ONLY: MPI_Abort,MPI_COMM_WORLD
+    IMPLICIT NONE
+    CHARACTER(*), INTENT(IN) :: message
+    INTEGER, INTENT(IN) :: el,status_code
+    INTEGER :: ierr
+    WRITE(*,'(3A,I0,A,I0)') ' BESLE ABORTED: ',message,' element ',el,' status ',status_code
+    FLUSH(6)
+    CALL MPI_Abort(MPI_COMM_WORLD,124,ierr)
+    ERROR STOP 124
+END SUBROUTINE recovery_error
 !===============================================================================!
 END MODULE Response_S_S

@@ -1,0 +1,55 @@
+name: Reproducible transient on Linux
+
+on:
+  push:
+    branches: [feature/windows-2.1.1]
+    paths:
+      - 'tests/solver/controlled_transient.py'
+      - '.github/workflows/controlled-transient.yml'
+      - 'BESLE_ROOT/src/Response_S_S.f90'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  OPENBLAS_VERBOSE: "2"
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 38
+    strategy:
+      fail-fast: false
+      matrix:
+        ranks: [2, 4, 8]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install the process monitor
+        run: python -m pip install psutil==7.0.0
+      - name: Build with Open MPI and MUMPS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gfortran ninja-build openmpi-bin libopenmpi-dev \
+            libmumps-ptscotch-dev libscalapack-openmpi-dev libopenblas-dev liblapack-dev
+          lib=/usr/lib/x86_64-linux-gnu
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_Fortran_COMPILER=mpifort -DBESLE_BUILD_AUXILIARIES=OFF \
+            -DBESLE_BUILD_SOLVER_TESTS=ON \
+            -DMUMPS_DMUMPS_LIBRARY="$lib/libdmumps_ptscotch.so" \
+            -DMUMPS_COMMON_LIBRARY="$lib/libmumps_common_ptscotch.so"
+          cmake --build build --parallel 2
+      - name: Run the full transient with balanced stress recovery
+        run: python tests/solver/controlled_transient.py ${{ matrix.ranks }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: controlled-linux-${{ matrix.ranks }}
+          path: validation/lab/
+          if-no-files-found: error
+          retention-days: 14

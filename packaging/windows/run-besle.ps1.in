@@ -360,7 +360,11 @@ public static class BesleCpu {
         }
         $env:OPENBLAS_CORETYPE = "Sandybridge"
         $env:BESLE_STATIC_SOLVER = "mumps"
+        if ($NumericalMode -eq "Reproducible") {
+            $env:BESLE_STRESS_RECOVERY = "balanced"
+        }
         if ($NumericalMode -eq "StaticFront") {
+            Remove-Item Env:BESLE_STRESS_RECOVERY -ErrorAction SilentlyContinue
             $env:BESLE_STATIC_SOLVER = "frontal"
             $env:BESLE_FRONT_THREADS = "3"
             Write-Host "Experimental multi-region frontal LU. Reserve space for temporary files."
@@ -444,16 +448,27 @@ public static class BesleCpu {
     $kernels = @([regex]::Matches($trace, '\bCore:\s*([A-Za-z][A-Za-z0-9_-]+)') |
         ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
     $isFront = $trace.Contains("Static solver: frontal LU")
+    $recovery = "unreported"
+    if ($trace.Contains("Stress recovery: balanced DGESV")) {
+        $recovery = "balanced"
+    }
+    elseif ($trace.Contains("Stress recovery: legacy inverse")) {
+        $recovery = "legacy"
+    }
     $profileRecord = [ordered]@{
         profile = $NumericalMode
         mpi_processes = $mpiProcesses
         observed_kernels = $kernels
         frontal_lu = $isFront
+        stress_recovery = $recovery
         executable_sha256 = (Get-BesleFileDigest -FilePath $executable)
         openblas_sha256 = $blasHash
     }
     $profileRecord | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $resultsDirectory "numerical-profile.json") -Encoding ascii
     if ($NumericalMode -ne "Standard") {
+        if ($recovery -eq "unreported") {
+            throw "The stress calculation could not be confirmed. Check $logPath."
+        }
         if (($kernels.Count -ne 1) -or ($kernels[0] -ne "Sandybridge")) {
             throw "The fixed OpenBLAS kernel could not be confirmed. Check $logPath."
         }

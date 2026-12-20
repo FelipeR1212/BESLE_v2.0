@@ -175,6 +175,15 @@ systems. They set options only in the child process. Windows must confirm
 AVX support before the launcher archives an earlier run.
 
 - Use `run-reproducible.cmd` for MUMPS with the Sandybridge OpenBLAS kernel.
+  For linear transients with failure disabled, this also solves the local
+  stress and gradient equations with a scaled, pivoted LAPACK solve for
+  all three nodes. It preserves the original equations and output units.
+  Static cases and failure analyses keep the original stress calculation.
+  To compare the same transient on Linux use one BLAS thread, the same
+  MPI count, `OPENBLAS_CORETYPE=Sandybridge` on an AVX-capable x64 CPU
+  and `BESLE_STRESS_RECOVERY=balanced`. The ordinary helper uses the
+  legacy inverse by default. To reproduce an older project, check that
+  `BESLE_STRESS_RECOVERY` is unset or set to `legacy`.
 - Use `run-static-front.cmd` for experimental frontal LU with the same kernel
   and three threads for dense fronts. MPI assembles the system. Rank zero
   factors it once and verifies each right-hand side. Use only fixed linear
@@ -187,7 +196,7 @@ AVX support before the launcher archives an earlier run.
 
 The ordinary helper retains the existing environment and defaults to MUMPS
 and automatic OpenBLAS dispatch. There is no automatic solver retry. The
-launcher records the selected profile, observed kernels, process count and
+launcher records the selected profile, observed kernels, stress recovery method, process count and
 file hashes in `numerical-profile.json` beside the VTK files. Check this record
 and `BESLE.log` when comparing machines. Only a bundled DLL is hashed.
 For an uninstalled developer build using a DLL from the toolchain, the

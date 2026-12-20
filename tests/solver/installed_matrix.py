@@ -32,7 +32,7 @@ def run(app, ranks):
                  "GOTO_NUM_THREADS","GFORTRAN_UNBUFFERED_ALL","MSMPI_PROGRESS_SPIN_LIMIT"]:
         env.pop(name,None)
     summary={}
-    for label in ("three-standard","three-fixed","p0-fixed","p0-standard"):
+    for label in ("p0-fixed","three-standard","three-fixed","p0-standard"):
         if label=="p0-standard" and ranks!=2:
             continue
         dest=out/label
@@ -78,6 +78,8 @@ def run(app, ranks):
                     len(profile["observed_kernels"])!=1 or profile["frontal_lu"] or
                     profile["profile"]!=("Reproducible" if fixed else "Standard") or
                     (fixed and profile["observed_kernels"]!=["Sandybridge"]) or
+                    profile["stress_recovery"]!=("balanced" if p0 and fixed else "legacy") or
+                    ("Stress recovery: balanced DGESV" in log)!=(p0 and fixed) or
                     profile["executable_sha256"].lower()!=host["binary"]["sha256"] or
                     profile["openblas_sha256"].lower()!=dlls["libopenblas.dll"] or
                     config.read_bytes()!=(dest/"BESLE-used.nml").read_bytes() or
@@ -97,6 +99,9 @@ def run(app, ranks):
         except Exception:
             summary[label]=dict(complete=False,error=traceback.format_exc())
             traceback.print_exc()
+            # An unsuccessful MPI cleanup can contaminate the next trace.
+            write(out/"summary.json",summary)
+            raise
         write(out/"summary.json",summary)
     if not all(item["complete"] for item in summary.values()):
         raise SystemExit("Review failed runs in summary.json")

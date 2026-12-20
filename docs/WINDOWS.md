@@ -211,6 +211,18 @@ libraries remain limited to one thread per process. The actual MPI count is
 recorded in `BESLE.log`; the two-choice menu is unchanged. For manual Linux or
 Windows commands, MPI's command-line count remains authoritative.
 
+With more than four ranks, small multi-region static systems with at
+most 8192 unknowns request SCOTCH ordering and an unsplit final root.
+The MUMPS log reports which ordering actually ran. For reproducible
+single-region linear transients with more ranks than local CPUs and
+more than four ranks, the Windows launcher permits a single MUMPS block
+when the input occupies at least one eighth of the dense pattern, the
+memory limit is automatic and a dense double-precision factor fits in
+256 MiB. This bound excludes other work arrays and copies. The factor is
+held in memory and processed by one worker. Assembly and matrix transfers
+remain distributed. Check `transient_single_block` in the profile. When
+runtime is important, avoid requesting more processes than logical CPUs.
+
 The Windows installer tests require two, four and eight processes for the
 one-step example. They check the actual rank count and compare every VTK
 value. An allocation failure, including MUMPS error `-13`, fails acceptance.

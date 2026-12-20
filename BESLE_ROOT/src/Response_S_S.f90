@@ -169,7 +169,8 @@ END SUBROUTINE strain_t
 !===============================================================================!
 SUBROUTINE gradient_u(reg,el,n,grad_u_el,sigma_el,use_balanced)
 
-    LOGICAL, INTENT(IN) :: use_balanced
+    LOGICAL, OPTIONAL, INTENT(IN) :: use_balanced
+    LOGICAL :: scaled_solve
     REAL(8) :: node_rhs(15,3)
 
     INTEGER :: el, no1, no2, no3, reg, i
@@ -306,7 +307,10 @@ SUBROUTINE gradient_u(reg,el,n,grad_u_el,sigma_el,use_balanced)
     Mat(7:9,1:15) = N_0
     Mat(10:15,1:15) = O_D
     
-    IF (use_balanced) THEN
+    ! Direct callers of the original five-argument routine retain its behavior.
+    scaled_solve=.FALSE.
+    IF (PRESENT(use_balanced)) scaled_solve=use_balanced
+    IF (scaled_solve) THEN
         IF (nnos_el/=3) CALL recovery_error('Expected three element nodes',el,nnos_el)
         node_rhs(1:6,:) = 0.d0
         node_rhs(7:9,:) = TRANSPOSE(t_el)

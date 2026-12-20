@@ -32,7 +32,7 @@ def run(app, ranks):
                  "GOTO_NUM_THREADS","GFORTRAN_UNBUFFERED_ALL","MSMPI_PROGRESS_SPIN_LIMIT"]:
         env.pop(name,None)
     summary={}
-    for label in ("p0-fixed","three-standard","three-fixed","p0-standard"):
+    for label in ("three-standard","three-fixed","p0-fixed","p0-standard"):
         if label=="p0-standard" and ranks!=2:
             continue
         dest=out/label
@@ -88,6 +88,14 @@ def run(app, ranks):
                     len(list(dest.glob("*.vtk")))!=count or
                     [int(k) for k in re.findall(r"STEP :\s*(\d+)",log)]!=list(range(1,count+1))):
                     raise ValueError("Incomplete run or inconsistent profile")
+                if not p0 and ranks>4:
+                    if (not profile["scotch_requested"] or "Ordering based on SCOTCH" not in log or
+                        not re.search(r"Number of split nodes\s*=\s*0\b",log)):
+                        raise ValueError("Expected an unsplit SCOTCH tree for T3")
+                expected_block=p0 and fixed and ranks>4 and ranks>profile["local_cpus"]
+                if (profile["transient_single_block"]!=expected_block or
+                    log.count("MUMPS shared CPU transient, single block of size 4320")!=count*int(expected_block)):
+                    raise ValueError("Unexpected transient partition")
                 for libs in info["rank_modules"].values():
                     loaded={Path(key).name.lower():info["modules"][key]["sha256"] for key in libs}
                     if (not {"msmpi.dll","libopenblas.dll"} <= loaded.keys() or

@@ -372,6 +372,10 @@ public static class BesleCpu {
         Remove-Item Env:BESLE_FRONT_AUDIT, Env:BESLE_TRACE_ASSEMBLY -ErrorAction SilentlyContinue
         $env:GFORTRAN_UNBUFFERED_ALL = "y"
     }
+    Remove-Item Env:BESLE_LOCAL_SHARED_CPU -ErrorAction SilentlyContinue
+    if ($NumericalMode -eq "Reproducible" -and $mpiProcesses -gt [Environment]::ProcessorCount) {
+        $env:BESLE_LOCAL_SHARED_CPU = "1"
+    }
     $env:OPENBLAS_VERBOSE = "2"
     Archive-PreviousRun -RunDirectory $runDirectory
     [void](New-Item -ItemType Directory -Path (Join-Path $runDirectory "Results") -Force)
@@ -461,6 +465,9 @@ public static class BesleCpu {
         observed_kernels = $kernels
         frontal_lu = $isFront
         stress_recovery = $recovery
+        local_cpus = [Environment]::ProcessorCount
+        transient_single_block = $trace.Contains("MUMPS shared CPU transient, single block")
+        scotch_requested = $trace.Contains("Requesting SCOTCH for small static interfaces")
         executable_sha256 = (Get-BesleFileDigest -FilePath $executable)
         openblas_sha256 = $blasHash
     }

@@ -20,7 +20,9 @@
       INCLUDE 'dmumps_struc.h'
       TYPE (DMUMPS_STRUC), SAVE :: mumps_par
       LOGICAL, OPTIONAL, INTENT(IN) :: reuse, keep
-      LOGICAL :: solve_only, keep_factors
+      LOGICAL :: solve_only, keep_factors, local_dense
+      CHARACTER(8) :: shared_cpu, postprocessor
+      INTEGER(8) :: dense_size
       INTEGER IERR, I
       !REAL(8), ALLOCATABLE :: b(:,:), A_values(:)
       !INTEGER, ALLOCATABLE :: rows_A(:), columns_A(:)
@@ -81,6 +83,7 @@
       IF ( mumps_par%MYID .eq. 0 ) THEN
 
         mumps_par%ICNTL(14) = 50
+        dense_size=INT(N_total,8)*N_total
         IF (Transient.EQ.0.AND.nreg.GT.1) THEN
           ! Keep the assembled matrix distributed across nt-1 workers.
           ! With a sequential root, MUMPS may still split it when the
@@ -89,11 +92,33 @@
           mumps_par%ICNTL(13) = 1
           IF (nt>4 .AND. INT(N_total,8)*N_total <= 67108864_8) THEN
             mumps_par%ICNTL(13) = nt-1
+            ! SCOTCH avoids the split intermediate fronts observed with
+            ! automatic METIS ordering on the small Windows interface test.
+            ! The matrix remains distributed and the solve remains exact LU.
+            mumps_par%ICNTL(6) = 0
+            mumps_par%ICNTL(7) = 3
+            WRITE(*,*) '    -- Requesting SCOTCH for small static interfaces.'
           END IF
           WRITE(*,*) '    -- Static interfaces: sequential MUMPS root.'
           WRITE(*,'(A,I0)') ' MUMPS root threshold (ICNTL(13)): ',mumps_par%ICNTL(13)
         END IF
         mumps_par%ICNTL(22) = Out_of_core
+        ! The Windows launcher knows when local MPI ranks outnumber CPUs.
+        ! Only the opt-in linear transient profile uses one symbolic block
+        ! in this case. Keep all MPI ranks for assembly, input and solve.
+        ! Limit a dense factor to 256 MiB and at most 8x the input entries.
+        CALL GET_ENVIRONMENT_VARIABLE('BESLE_LOCAL_SHARED_CPU',shared_cpu)
+        CALL GET_ENVIRONMENT_VARIABLE('BESLE_STRESS_RECOVERY',postprocessor)
+        local_dense = shared_cpu=='1' .AND. postprocessor=='balanced' .AND. nt>4 .AND. &
+            Transient==1 .AND. Failure==0 .AND. nreg==1 .AND. Working_memory==0 .AND. &
+            dense_size<=33554432_8 .AND. nzA>=(dense_size+7_8)/8_8
+        IF (local_dense) THEN
+          mumps_par%ICNTL(6) = 0
+          mumps_par%ICNTL(13) = nt - 1
+          mumps_par%ICNTL(15) = -N_total
+          mumps_par%ICNTL(22) = 0
+          WRITE(*,'(A,I0)') ' MUMPS shared CPU transient, single block of size ',N_total
+        END IF
         ! For small static interface matrices, skip asynchronous disk I/O.
         ! This bounds only the size of a dense input, not total solver memory.
         ! Keep explicit memory limits and the large-model out-of-core path.

@@ -129,6 +129,20 @@ contains
         if (maxval(abs(stress(:,6)/(mu*gamma)-1.d0)) > 1.d-10) error stop 'Wrong xy stress'
         if (maxval(abs(strain(:,6)-gamma/2.d0)) > 1.d-12) error stop 'Wrong xy strain'
         print *, 'PASS: shear stress (MPa), tensor strain', stress(1,6)/1.d6, strain(1,6)
+        call gradient_u(1,1,normal,grad,stress,use_balanced=.true.)
+        call strain_t(1,grad,strain)
+        if (.not.all(ieee_is_finite(stress)) .or. .not.all(ieee_is_finite(strain))) error stop 'Nonfinite local solve'
+        if (maxval(abs(stress(:,6)/(mu*gamma)-1.d0)) > 1.d-10) error stop 'Wrong scaled xy stress'
+        if (maxval(abs(strain(:,6)-gamma/2.d0)) > 1.d-12) error stop 'Wrong scaled xy strain'
+        ! Three different loads test RHS order and the conversion back to Pa.
+        Displacement = 0.d0
+        Traction(:,4) = [-1.d6,2.d6,-3.d6]
+        call gradient_u(1,1,normal,grad,stress,use_balanced=.true.)
+        if (.not.all(ieee_is_finite(stress))) error stop 'Nonfinite normal stress'
+        if (maxval(abs(stress(:,3)+Traction(:,4))) > 1.d-7) error stop 'Wrong nodal zz stresses'
+        if (maxval(abs(stress(:,1)-stress(:,3)*lambda/(lambda+2.d0*mu))) > 1.d-7) &
+            error stop 'Wrong constrained xx stresses'
+        print *, 'PASS: balanced shear and three distinct nodal tractions'
         deallocate(C_tot, ELEM_GEO_NODES_global, PHY_NODES_global, Displacement, Traction)
     end subroutine
 

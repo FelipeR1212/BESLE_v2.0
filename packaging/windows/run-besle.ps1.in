@@ -372,7 +372,10 @@ public static class BesleCpu {
         Remove-Item Env:BESLE_FRONT_AUDIT, Env:BESLE_TRACE_ASSEMBLY -ErrorAction SilentlyContinue
         $env:GFORTRAN_UNBUFFERED_ALL = "y"
     }
-    Remove-Item Env:BESLE_LOCAL_SHARED_CPU -ErrorAction SilentlyContinue
+    Remove-Item Env:BESLE_LOCAL_SHARED_CPU, Env:BESLE_DRM_MASS -ErrorAction SilentlyContinue
+    if ($NumericalMode -eq "Reproducible") {
+        $env:BESLE_DRM_MASS = "solve"
+    }
     if ($NumericalMode -eq "Reproducible" -and $mpiProcesses -gt [Environment]::ProcessorCount) {
         $env:BESLE_LOCAL_SHARED_CPU = "1"
     }
@@ -465,6 +468,7 @@ public static class BesleCpu {
         observed_kernels = $kernels
         frontal_lu = $isFront
         stress_recovery = $recovery
+        drm_mass_solves = [regex]::Matches($trace, "DRM mass transpose solve, n=").Count
         local_cpus = [Environment]::ProcessorCount
         transient_single_block = $trace.Contains("MUMPS shared CPU transient, single block")
         transient_reuses = [regex]::Matches($trace, "Reuse transient LU factors").Count

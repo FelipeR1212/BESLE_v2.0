@@ -11,9 +11,65 @@ USE BESLE_MPI, ONLY: broadcast_buffer, gather_vector, scatter_mesh_column
 !-------------------------------------------------------------------------------!
 CONTAINS
 !===============================================================================!
-SUBROUTINE compute_Uhat_E(nt,me,Uhat_reg,E_reg,That_reg,reg,C, &
-                                                ELEMv,NORMAL_VECTORSv)
+! Evaluate the selection on rank zero only. The 2048 limit bounds one
+! extra dense double-precision transpose to 32 MiB, not total run memory.
+LOGICAL FUNCTION direct_mass_enabled(order)
+    IMPLICIT NONE
+    INTEGER, INTENT(IN) :: order
+    CHARACTER(12) :: mode
+    INTEGER :: rc
+    direct_mass_enabled=.FALSE.
+    IF (Transient/=1 .OR. Failure/=0 .OR. Bodyforces/=0 .OR. Crack/=0) RETURN
+    IF (nreg<=1 .OR. order<1 .OR. order>2048 .OR. Working_memory/=0) RETURN
+    CALL GET_ENVIRONMENT_VARIABLE('BESLE_DRM_MASS',mode,STATUS=rc)
+    IF (rc==0) direct_mass_enabled=mode=='solve'
+END FUNCTION direct_mass_enabled
 
+! Solve M F = R by a single LU of F and a transposed solve with all
+! columns of R^T. Only F is overwritten. R is G That - H Uhat.
+SUBROUTINE solve_regional_mass(f,r,m,region_id)
+    USE, INTRINSIC :: ieee_arithmetic, ONLY: ieee_is_finite
+    IMPLICIT NONE
+    REAL(8), INTENT(INOUT), CONTIGUOUS :: f(:,:)
+    REAL(8), INTENT(IN) :: r(:,:)
+    REAL(8), INTENT(OUT), CONTIGUOUS :: m(:,:)
+    INTEGER, INTENT(IN) :: region_id
+    INTEGER :: n,info
+    INTEGER, ALLOCATABLE :: piv(:)
+    n=SIZE(f,1)
+    IF (n<1 .OR. SIZE(f,2)/=n .OR. ANY(SHAPE(r)/=SHAPE(f)) .OR. ANY(SHAPE(m)/=SHAPE(f))) &
+        CALL mass_abort('incompatible matrix sizes',region_id,-1)
+    IF (.NOT.ALL(ieee_is_finite(f)) .OR. .NOT.ALL(ieee_is_finite(r))) &
+        CALL mass_abort('nonfinite input',region_id,-2)
+    ALLOCATE(piv(n),STAT=info)
+    IF (info/=0) CALL mass_abort('pivot allocation failed',region_id,info)
+    m=TRANSPOSE(r)
+    CALL DGETRF(n,n,f,n,piv,info)
+    IF (info/=0) CALL mass_abort('DGETRF',region_id,info)
+    CALL DGETRS('T',n,n,f,n,piv,m,n,info)
+    IF (info/=0) CALL mass_abort('DGETRS',region_id,info)
+    IF (.NOT.ALL(ieee_is_finite(m))) CALL mass_abort('nonfinite solution',region_id,-3)
+    m=TRANSPOSE(m)
+    WRITE(*,'(A,I0,A,I0)') ' DRM mass transpose solve, n=',n,' region=',region_id
+END SUBROUTINE solve_regional_mass
+
+SUBROUTINE mass_abort(reason,region_id,status_code)
+    USE mpi, ONLY: MPI_Abort,MPI_COMM_WORLD
+    USE, INTRINSIC :: iso_fortran_env, ONLY: output_unit
+    IMPLICIT NONE
+    CHARACTER(*), INTENT(IN) :: reason
+    INTEGER, INTENT(IN) :: region_id,status_code
+    INTEGER :: ierr
+    WRITE(*,'(3A,I0,A,I0)') ' BESLE ABORTED: regional mass ',reason,' region ',region_id,' status ',status_code
+    FLUSH(output_unit)
+    CALL MPI_Abort(MPI_COMM_WORLD,125,ierr)
+    ERROR STOP 125
+END SUBROUTINE mass_abort
+
+SUBROUTINE compute_Uhat_E(nt,me,Uhat_reg,E_reg,That_reg,reg,C, &
+                                                ELEMv,NORMAL_VECTORSv,solve_mass)
+
+    LOGICAL, INTENT(IN) :: solve_mass
     INTEGER :: me, reg, nelem, factor2, factor4, m, nt, sub_nt, n, val, i 
     INTEGER, ALLOCATABLE :: scounts(:), displs(:)
     REAL(8) :: factor1, factor3, nelem_real
@@ -80,7 +136,7 @@ SUBROUTINE compute_Uhat_E(nt,me,Uhat_reg,E_reg,That_reg,reg,C, &
     !--------------------------------------------------------------------------------------------
      
     CALL Parallel_Uhat_E(reg,sub_nt,me,scounts,displs,Uhat_reg,E_reg,That_reg, &
-                                                                C,ELEMv,NORMAL_VECTORSv)
+                                                                C,ELEMv,NORMAL_VECTORSv,solve_mass)
     
     !--------------------------------------------------------------------------------------------
     !--------------------------------------------------------------------------------------------
@@ -89,8 +145,9 @@ SUBROUTINE compute_Uhat_E(nt,me,Uhat_reg,E_reg,That_reg,reg,C, &
 END SUBROUTINE compute_Uhat_E
 !===============================================================================!
 SUBROUTINE Parallel_Uhat_E(reg,sub_nt,me,scounts,displs,Uhat_reg,E_reg,That_reg, &
-                                                                C,ELEMv,NORMAL_VECTORSv)
+                                                                C,ELEMv,NORMAL_VECTORSv,solve_mass)
     USE mpi
+    LOGICAL, INTENT(IN) :: solve_mass
     INTEGER :: reg, sub_nt, me
     INTEGER, ALLOCATABLE :: scounts(:), displs(:)
     REAL(8) :: C(6,6) 
@@ -364,22 +421,18 @@ SUBROUTINE Parallel_Uhat_E(reg,sub_nt,me,scounts,displs,Uhat_reg,E_reg,That_reg,
         
 2       DEALLOCATE(scounts, displs,Subregionsv,ELEM_PHY_NODES_regv,PHY_NODES_regv)
         
-        IF (sub_me.EQ.0) THEN
-      		
-            ! Matrix [E] = INV[F] -------------------------------------------------------!
-            ALLOCATE(E_reg(dof*nnos,dof*nnos))    
-            E_reg = 0.d0
-			!CALL Inv_matrix(F_reg,E_reg)
-		END IF
-		
-        CALL Inv_matrix_i(F_reg,E_reg,sub_me,sub_nt,NEWCOMM)
-		
-		IF (sub_me.EQ.0) THEN
-      		
-            DEALLOCATE(F_reg)
-                
+        ! In direct mode the host transfers F itself to the caller.
+        ! All members of the subgroup must make the same collective choice.
+        IF (solve_mass) THEN
+            IF (sub_me==0) CALL MOVE_ALLOC(F_reg,E_reg)
+        ELSE
+            IF (sub_me==0) THEN
+                ALLOCATE(E_reg(dof*nnos,dof*nnos))
+                E_reg = 0.d0
+            END IF
+            CALL Inv_matrix_i(F_reg,E_reg,sub_me,sub_nt,NEWCOMM)
+            IF (sub_me==0) DEALLOCATE(F_reg)
         END IF
-
     END IF
 
     IF (MPI_COMM_NULL .NE. NEWCOMM) THEN

@@ -20,6 +20,7 @@ SUBROUTINE Matrices_H_G(nt,me,time)
     !REAL(8),INTENT(OUT)::ts1
     USE mpi
     INTEGER :: i, dof, nnos_reg, num, seed, nelem_global, size_reg,j
+    LOGICAL :: solve_mass
     REAL(8), ALLOCATABLE :: G_reg(:,:), H_reg(:,:), Uhat_reg(:,:), E_reg(:,:)
     REAL(8), ALLOCATABLE :: That_reg(:,:), M_reg(:,:), Ht_reg(:,:)
     REAL(8), ALLOCATABLE :: GT_reg(:,:), HU_reg(:,:) 
@@ -174,8 +175,12 @@ SUBROUTINE Matrices_H_G(nt,me,time)
 				
             END IF
 			
+            ! Rank zero owns the region size and the input flags. Decide
+            ! before entering the smaller communicator in compute_Uhat_E.
+            IF (me==0) solve_mass=direct_mass_enabled(size_reg)
+            CALL MPI_BCAST(solve_mass,1,MPI_LOGICAL,root,MPI_COMM_WORLD,mpierr)
             CALL compute_Uhat_E(nt,me,Uhat_reg,E_reg,That_reg,i,C, &
-                                                    ELEMv,NORMAL_VECTORSv)  
+                                                    ELEMv,NORMAL_VECTORSv,solve_mass)
             
             ! Compute matrix [M]---------------------------------------------!
             ! M = (GT^ - HÛ)E
@@ -210,7 +215,12 @@ SUBROUTINE Matrices_H_G(nt,me,time)
             END IF
 			
             ! Fourth: M = (GT^ - HÛ)E
-            CALL Matmul_parallel2(nt,me,GT_reg,E_reg,M_reg)
+            IF (solve_mass) THEN
+                ! E_reg contains F in this branch. No inverse is formed.
+                IF (me==0) CALL solve_regional_mass(E_reg,GT_reg,M_reg,i)
+            ELSE
+                CALL Matmul_parallel2(nt,me,GT_reg,E_reg,M_reg)
+            END IF
 
             IF (me.EQ.0) THEN
 				

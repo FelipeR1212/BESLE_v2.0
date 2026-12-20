@@ -9,11 +9,13 @@ def run(ranks):
     shutil.copyfile("build/compile_commands.json",out/"build.json")
     ENV.pop("BESLE_LOCAL_SHARED_CPU",None)
     ENV["BESLE_STRESS_RECOVERY"]="balanced"
+    ENV["BESLE_DRM_MASS"]="solve"
     label="balanced-fixed"
     result=launch(label,exe,ranks,"Sandybridge","",1080,True)
     write(out/"report.json",{label:result})
     log=(out/label/"BESLE.log").read_text(errors="replace")
     if (not result["completed"] or result["rank_traces"]!=ranks or
+        log.count("DRM mass transpose solve, n=432 region=")!=10 or
         "Stress recovery: balanced DGESV" not in log or "legacy inverse" in log):
         raise SystemExit("Incomplete transient, recovery or runtime trace")
     report={label:result}
@@ -28,6 +30,7 @@ def run(ranks):
         write(out/"report.json",report)
         trace=(out/"balanced-shared/BESLE.log").read_text(errors="replace")
         if (not trial["completed"] or trial["rank_traces"]!=8 or
+            trace.count("DRM mass transpose solve, n=432 region=")!=10 or
             trace.count("Reuse transient LU factors")!=199 or
             trace.count("Initialize an instance of the package")!=1 or
             trace.count("Solution has been assembled on the host.")!=200 or
@@ -40,6 +43,7 @@ def run(ranks):
     # Recheck the static MPI path in the same build without opting in to
     # transient recovery. The P0 result remains available if T3 fails.
     ENV.pop("BESLE_STRESS_RECOVERY",None)
+    ENV.pop("BESLE_DRM_MASS",None)
     t3=launch("three-fixed",exe,ranks,"Sandybridge","",540)
     write(out/"report.json",{**report,"three-fixed":t3})
     trace=(out/"three-fixed/BESLE.log").read_text(errors="replace")

@@ -25,7 +25,7 @@ def collect(out, app=None, environment=None):
         binary = app/"BESLE.exe"
         command = [system/"cmd.exe", "/d", "/c", "run-reproducible.cmd"]
     else:
-        env.update(OPENBLAS_CORETYPE="Sandybridge", BESLE_STRESS_RECOVERY="balanced")
+        env.update(OPENBLAS_CORETYPE="Sandybridge", BESLE_STRESS_RECOVERY="balanced", BESLE_DRM_MASS="solve")
         env.pop("BESLE_LOCAL_SHARED_CPU", None)
         binary = exe
         command = [mpi, "-n", "8", binary]
@@ -67,12 +67,15 @@ def collect(out, app=None, environment=None):
                     shutil.copytree(folder/"Results", dest/"Results")
             log = (dest/"BESLE.log").read_text(encoding="utf-16" if windows else "utf-8", errors="replace")
             expected = "balanced DGESV" if case == BIG else "legacy inverse"
+            masses=10 if case==BIG else 0
+            if log.count("DRM mass transpose solve, n=1728 region=")!=masses or log.count("DRM mass transpose solve")!=masses:
+                raise ValueError("Unexpected regional mass calculation")
             if (trace["exit"] or "timeout" in trace or "Core: Sandybridge" not in log or
                     "Stress recovery: "+expected not in log or "Reuse transient LU factors" in log):
                 raise ValueError("Incomplete calculation or unexpected recovery")
             if windows:
                 profile = json.loads((dest/"Results/numerical-profile.json").read_text())
-                if (profile["profile"] != "Reproducible" or profile["observed_kernels"] != ["Sandybridge"] or
+                if (profile["drm_mass_solves"]!=masses or profile["profile"] != "Reproducible" or profile["observed_kernels"] != ["Sandybridge"] or
                         profile["executable_sha256"].lower() != trace["binary"]["sha256"]):
                     raise ValueError("Different launcher profile or executable")
             write(dest/"metrics.json", metrics(case, dest, 8, windows))

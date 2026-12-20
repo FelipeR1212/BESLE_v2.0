@@ -182,7 +182,15 @@ AVX support before the launcher archives an earlier run.
   Static cases and failure analyses keep the original stress calculation.
   To compare the same transient on Linux use one BLAS thread, the same
   MPI count, `OPENBLAS_CORETYPE=Sandybridge` on an AVX-capable x64 CPU
-  and `BESLE_STRESS_RECOVERY=balanced`. The ordinary helper uses the
+  with `BESLE_STRESS_RECOVERY=balanced` and `BESLE_DRM_MASS=solve`.
+  On eligible multi-region transients this profile solves the regional
+  mass equation `M F = G That - H Uhat` with pivoted LU and a transposed
+  solve on rank zero. It leaves the global MUMPS solver unchanged. This
+  option requires no failure, crack or body forces and automatic memory
+  management. Regions above 2,048 unknowns retain the distributed inverse.
+  The cap bounds one additional transpose to 32 MiB. Check the number of
+  regions using direct solves in `drm_mass_solves` in the profile.
+  The ordinary Windows helper clears `BESLE_DRM_MASS` and uses the
   legacy inverse by default. To reproduce an older project, check that
   `BESLE_STRESS_RECOVERY` is unset or set to `legacy`.
 - Use `run-static-front.cmd` for experimental frontal LU with the same kernel

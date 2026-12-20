@@ -7,6 +7,7 @@ on:
       - 'tests/solver/controlled_transient.py'
       - '.github/workflows/controlled-transient.yml'
       - 'BESLE_ROOT/src/Response_S_S.f90'
+      - 'BESLE_ROOT/src/Module_Solver.f90'
   workflow_dispatch:
 
 permissions:
@@ -44,7 +45,7 @@ jobs:
             -DMUMPS_DMUMPS_LIBRARY="$lib/libdmumps_ptscotch.so" \
             -DMUMPS_COMMON_LIBRARY="$lib/libmumps_common_ptscotch.so"
           cmake --build build --parallel 2
-      - name: Run the full transient with balanced stress recovery
+      - name: Run the full transient and three-region static test
         run: python tests/solver/controlled_transient.py ${{ matrix.ranks }}
       - uses: actions/upload-artifact@v4
         if: always()

@@ -91,13 +91,13 @@
           ! with more than three workers keep that last front intact.
           mumps_par%ICNTL(13) = 1
           IF (nt>4 .AND. INT(N_total,8)*N_total <= 67108864_8) THEN
-            mumps_par%ICNTL(13) = nt-1
             ! SCOTCH avoids the split intermediate fronts observed with
             ! automatic METIS ordering on the small Windows interface test.
             ! The matrix remains distributed and the solve remains exact LU.
             mumps_par%ICNTL(6) = 0
             mumps_par%ICNTL(7) = 3
             WRITE(*,*) '    -- Requesting SCOTCH for small static interfaces.'
+            mumps_par%ICNTL(13) = nt-1
           END IF
           WRITE(*,*) '    -- Static interfaces: sequential MUMPS root.'
           WRITE(*,'(A,I0)') ' MUMPS root threshold (ICNTL(13)): ',mumps_par%ICNTL(13)
@@ -110,7 +110,7 @@
         CALL GET_ENVIRONMENT_VARIABLE('BESLE_LOCAL_SHARED_CPU',shared_cpu)
         CALL GET_ENVIRONMENT_VARIABLE('BESLE_STRESS_RECOVERY',postprocessor)
         local_dense = shared_cpu=='1' .AND. postprocessor=='balanced' .AND. nt>4 .AND. &
-            Transient==1 .AND. Failure==0 .AND. nreg==1 .AND. Working_memory==0 .AND. &
+            Transient==1 .AND. Failure==0 .AND. Working_memory==0 .AND. &
             dense_size<=33554432_8 .AND. nzA>=(dense_size+7_8)/8_8
         IF (local_dense) THEN
           mumps_par%ICNTL(6) = 0

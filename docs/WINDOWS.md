@@ -214,7 +214,7 @@ Windows commands, MPI's command-line count remains authoritative.
 With more than four ranks, small multi-region static systems with at
 most 8192 unknowns request SCOTCH ordering and an unsplit final root.
 The MUMPS log reports which ordering actually ran. For reproducible
-single-region linear transients with more ranks than local CPUs and
+linear transients with more ranks than local CPUs and
 more than four ranks, the Windows launcher permits a single MUMPS block
 when the input occupies at least one eighth of the dense pattern, the
 memory limit is automatic and a dense double-precision factor fits in

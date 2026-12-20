@@ -14,6 +14,7 @@ def patch(source):
     REAL(8) :: original(15,15), raw(15,3), previous(15,3), balanced(15,15), rhs3(15,3)
     REAL(8) :: modulus, divs(15)
     INTEGER :: piv3(15), err3, unit4
+    REAL(8),SAVE :: ref4(6,15)
     INTEGER,SAVE :: samples4=0""")
     add("    CALL DGETRF(M, N1, Mat, LDA, IPIV, INFO)","""    original=Mat
     CALL DGETRF(M, N1, Mat, LDA, IPIV, INFO)
@@ -37,10 +38,13 @@ def patch(source):
     IF (err3/=0) ERROR STOP "Probe DGESV"
     rhs3(1:6,:)=rhs3(1:6,:)*modulus
     ! Save enough to reconstruct each element system from the logged inputs.
-    ! The isotropic stiffness is constant for this one-region transient.
+    ! The ten P0 regions must all use the same isotropic stiffness.
     IF (samples4==0) THEN
         OPEN(94,file="recovery.bin",form="unformatted",access="stream",status="replace",action="write")
-        WRITE(94) original(1:6,:),N_Geo_nodes2
+        ref4=original(1:6,:)
+        WRITE(94) ref4,N_Geo_nodes2
+    ELSE IF (ANY(ref4/=original(1:6,:))) THEN
+        ERROR STOP 'Variable material in constant-stiffness trace'
     END IF
     samples4=samples4+1
     WRITE(94) original(7:15,:),raw(7:15,:),previous,rhs3

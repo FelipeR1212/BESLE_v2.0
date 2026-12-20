@@ -1,0 +1,145 @@
+name: Installed General and Linux validation
+
+on:
+  push:
+    branches: [feature/windows-2.1.1]
+    paths: ['.github/workflows/paired-general.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  OPENBLAS_VERBOSE: "2"
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 88
+    strategy:
+      fail-fast: false
+      matrix:
+        ranks: [2, 4, 8]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build with Open MPI and MUMPS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gfortran ninja-build openmpi-bin libopenmpi-dev \
+            libmumps-ptscotch-dev libscalapack-openmpi-dev libopenblas-dev liblapack-dev
+          lib=/usr/lib/x86_64-linux-gnu
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_Fortran_COMPILER=mpifort -DBESLE_BUILD_AUXILIARIES=OFF \
+            -DBESLE_BUILD_SOLVER_TESTS=ON \
+            -DMUMPS_DMUMPS_LIBRARY="$lib/libdmumps_ptscotch.so" \
+            -DMUMPS_COMMON_LIBRARY="$lib/libmumps_common_ptscotch.so"
+          cmake --build build --parallel 2
+      - name: Reference checks and full 57-region model
+        env:
+          OPENBLAS_CORETYPE: Sandybridge
+          BESLE_FRONT_AUDIT: "0"
+        run: |
+          python tests/solver/phase3.py ${{ matrix.ranks }}
+          bash tests/solver/run-p3.sh ${{ matrix.ranks }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: full-linux-${{ matrix.ranks }}
+          path: |
+            validation/phase3/
+            validation/p3/
+            !validation/p3/OOC/
+          if-no-files-found: error
+          retention-days: 10
+
+  windows:
+    if: github.repository == 'FelipeR1212/BESLE_v2.0'
+    runs-on: windows-2022
+    timeout-minutes: 88
+    strategy:
+      fail-fast: false
+      matrix:
+        ranks: [2, 4, 8]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: phase3-installer-1
+          path: package
+          run-id: 50655233348
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Validate the exact installer and run its generated launchers
+        shell: pwsh
+        env:
+          HOST_KIND: ${{ runner.environment }}
+        run: |
+          if ($env:HOST_KIND -ne 'github-hosted') { throw 'Requires an isolated hosted runner' }
+          $setup = Resolve-Path 'package\BESLE-2.1.1-Windows-x64-Setup.exe'
+          $app = Join-Path $env:ProgramFiles 'BESLE\2.1.1'
+          $package = Get-Content 'package\phase3.json' -Raw | ConvertFrom-Json
+          if ((Test-Path $app) -or $package.commit -ne '441dc2687ae45dec3ec9c41599f9cac956904a69' -or
+              (Get-FileHash $setup).Hash -ne '5a334dcbc82b40c18d9846114f255bf9e871bdef0c357a40f1f2c5166d092f43') {
+            throw 'Wrong package or pre-existing installation'
+          }
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT /NORESTART /SUPPRESSMSGBOXES' -PassThru -Wait
+          if ($p.ExitCode -notin @(0,3010) -or
+              (Get-FileHash "$app\BESLE.exe").Hash -ne 'd81a506d2f97cda0e4a5ea9a02390352956d53c76b530a14ffc17c40d3ab0ed8' -or
+              (Get-FileHash "$app\run-besle.ps1").Hash -ne '762d448bc3a8b5b63aae3c7ecb227358ac3e9d571196922e11a4c5fd4c1a29ff') {
+            throw 'Installed build mismatch'
+          }
+          Get-PSDrive -PSProvider FileSystem
+          New-Item -ItemType Directory -Path validation\phase3 | Out-Null
+          Copy-Item package\phase3.json validation\phase3
+          python -u tests/solver/phase3.py ${{ matrix.ranks }} --app "$app"
+          if ($LASTEXITCODE -ne 0) { throw 'Incomplete installed run' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: full-installed-${{ matrix.ranks }}
+          path: validation/phase3/
+          if-no-files-found: error
+          retention-days: 10
+
+  compare:
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        ranks: [2, 4, 8]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: full-linux-${{ matrix.ranks }}
+          path: reference
+      - uses: actions/download-artifact@v4
+        with:
+          name: full-installed-${{ matrix.ranks }}
+          path: windows
+      - name: Check reference identity and compare each P3 step
+        run: |
+          test "$(find reference/p3/Results -name '*.vtk' | wc -l)" = 50
+          test "$(find windows/P3/Results -name '*.vtk' | wc -l)" = 50
+          python3 tools/compare_vtk.py reference/p3/Results windows/P3/Results \
+            --rtol 1e-6 --atol 1e-9 --max-relative-l2 1e-10 --report paired.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: paired-full-${{ matrix.ranks }}
+          path: paired.json
+          if-no-files-found: error
+          retention-days: 10

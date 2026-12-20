@@ -76,14 +76,26 @@ def unavailable_scratch(app, ranks, dest, env):
             raise ValueError("Review the MUMPS error-path log and helper status")
 
 
-def main(ranks):
-    if ranks not in (2, 4):
-        raise ValueError("Expected two or four processes")
+def sweep_host(out, first, app=None, env=None):
+    # Rotate the starting point across hosts. Repeat it after the other two
+    # sizes, keeping the same executable, library, CPU and project inputs.
+    order = {2: [2, 4, 8, 2], 4: [4, 8, 2, 4], 8: [8, 2, 4, 8]}[first]
+    write(out / "sequence.json", order)
+    for i, ranks in enumerate(order, 1):
+        collect(out / f"sample-{i}", app, env, ranks, transient_only=True)
+
+
+def main(ranks, sweep):
+    if ranks not in (2, 4, 8):
+        raise ValueError("Expected two, four or eight processes")
     out = Path("validation/paired").resolve()
     out.mkdir(parents=True)
     if not WIN:
         write(out / "host.json", inventory(exe, False))
-        collect(out, ranks=ranks)
+        if sweep:
+            sweep_host(out, ranks)
+        else:
+            collect(out, ranks=ranks)
         return
     if (os.getenv("HOST_KIND") != "github-hosted" or os.getenv("GITHUB_ACTIONS") != "true"
             or os.getenv("GITHUB_REPOSITORY") != "FelipeR1212/BESLE_v2.0"):
@@ -108,9 +120,12 @@ def main(ranks):
     for key in ("OPENBLAS_VERBOSE", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
                 "GOTO_NUM_THREADS", "GFORTRAN_UNBUFFERED_ALL", "MSMPI_PROGRESS_SPIN_LIMIT"):
         env.pop(key, None)
-    collect(out, app, env, ranks)
+    if sweep:
+        sweep_host(out, ranks, app, env)
+    else:
+        collect(out, app, env, ranks)
     unavailable_scratch(app, ranks, out / "error-path", env)
 
 
 if __name__ == "__main__":
-    main(int(sys.argv[1]))
+    main(int(sys.argv[1]), "--sweep" in sys.argv[2:])

@@ -14,7 +14,7 @@ from phase4 import ENV, ROOT, exe, mpi, monitor, write
 from regression import inputs, metrics, RAMP, BIG
 
 
-def collect(out, app=None, environment=None, ranks=8):
+def collect(out, app=None, environment=None, ranks=8, transient_only=False):
     if ranks not in (2, 4, 8):
         raise ValueError('Expected 2, 4 or 8 MPI processes')
     windows = app is not None
@@ -31,7 +31,8 @@ def collect(out, app=None, environment=None, ranks=8):
         env.pop("BESLE_LOCAL_SHARED_CPU", None)
         binary = exe
         command = [mpi, "-n", str(ranks), binary]
-    for case in ("static_shear_supported", RAMP, BIG):
+    cases = (BIG,) if transient_only else ("static_shear_supported", RAMP, BIG)
+    for case in cases:
         print("Reproducible test", ranks, case, flush=True)
         dest = out/"controlled"/case
         dest.mkdir(parents=True)

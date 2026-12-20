@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ranks: [2, 4]
+        ranks: [2, 4, 8]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,12 +44,12 @@ jobs:
             -DMUMPS_DMUMPS_LIBRARY="$lib/libdmumps_ptscotch.so" \
             -DMUMPS_COMMON_LIBRARY="$lib/libmumps_common_ptscotch.so"
           cmake --build build --parallel 2
-      - name: Run controlled cases
-        run: python tests/solver/installed_coverage.py ${{ matrix.ranks }}
+      - name: Vary MPI counts on one host and repeat the first solve
+        run: python tests/solver/installed_coverage.py ${{ matrix.ranks }} --sweep
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: paired-linux-${{ matrix.ranks }}
+          name: sweep-linux-${{ matrix.ranks }}
           path: validation/paired/
           if-no-files-found: error
 
@@ -60,7 +60,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ranks: [2, 4]
+        ranks: [2, 4, 8]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -76,13 +76,13 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Install the process monitor
         run: python -m pip install psutil==7.0.0
-      - name: Test the same installer as the eight-rank study
+      - name: Vary MPI counts on one host with the pinned installer
         env:
           HOST_KIND: ${{ runner.environment }}
-        run: python -u tests/solver/installed_coverage.py ${{ matrix.ranks }}
+        run: python -u tests/solver/installed_coverage.py ${{ matrix.ranks }} --sweep
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: paired-windows-${{ matrix.ranks }}
+          name: sweep-windows-${{ matrix.ranks }}
           path: validation/paired/
           if-no-files-found: error

@@ -304,17 +304,30 @@ libres dentro de cada región. Los puntos se muestran en la posición deformada.
 Con la escala de salida predeterminada, reste `Disp` de `POINTS` para seleccionar
 una cara de la geometría original.
 
-### Productos regionales en el perfil reproducible
+### Cálculo regional y recuperación de tensiones
 
-En Windows, use `run-reproducible.cmd`. En Linux, configure un hilo de BLAS,
-`OPENBLAS_CORETYPE=Sandybridge` en x64 con AVX, `BESLE_STRESS_RECOVERY=balanced`
-y `BESLE_DRM_MASS=solve`. En los transitorios multirregión compatibles, cada
-proceso suma los términos de los productos `G That` y `H Uhat` en orden
-creciente del índice interno antes de resolver `M F = G That - H Uhat`.
-Este cálculo requiere más operaciones explícitas y puede tardar más.
+En los transitorios lineales con varias regiones se resuelve
+`M F = G That - H Uhat` en el proceso cero. Ambos perfiles acumulan cada
+producto en orden creciente del índice interno. La opción estándar usa
+pivoteo parcial y un orden fijo de operaciones para resolver por la derecha.
+OpenBLAS selecciona el núcleo de CPU de forma automática en un entorno limpio.
 
-El modo directo se limita a regiones de hasta 2048 incógnitas, con memoria
-automática, sin falla, grietas ni fuerzas de cuerpo. Verifique el número de
-regiones atendidas en `drm_mass_solves`. El perfil ordinario y las regiones
-que quedan fuera de ese límite conservan el producto original. La comparación
-entre plataformas se hace por tolerancia en cada valor y por norma relativa.
+En Windows, `run-reproducible.cmd` fija el núcleo Sandybridge y selecciona
+la resolución transpuesta con LAPACK. Para reproducir este perfil en Linux
+x64 con AVX, configure un hilo de BLAS, `OPENBLAS_CORETYPE=Sandybridge`,
+`BESLE_STRESS_RECOVERY=balanced` y `BESLE_DRM_MASS=solve`. Compare los
+resultados con el mismo perfil y número de procesos. Las dos formas de
+resolver el sistema pueden producir diferencias de redondeo.
+
+El cálculo directo requiere memoria automática y regiones de hasta 2048
+incógnitas, sin falla, grietas ni fuerzas de cuerpo. En los demás casos se
+conserva la ruta de inversión distribuida. El registro de Windows indica
+cuántas regiones emplearon resolución directa en `drm_mass_solves` y cuántas
+usaron el orden fijo en `drm_ordered_solves`.
+
+Con la falla desactivada, los transitorios y los casos cuasiestáticos de
+varias regiones con grupos de elementos resuelven por defecto el sistema
+local de tensiones y gradientes con escalado y pivoteo. Para cotejar el
+método anterior, ejecute el motor directamente con
+`BESLE_STRESS_RECOVERY=legacy` y `BESLE_DRM_MASS=inverse`. El lanzador de
+Windows selecciona la ruta regional según el perfil elegido.

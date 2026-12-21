@@ -134,8 +134,9 @@ The two x86-64 CI runners use the same OpenBLAS kernel
 (`OPENBLAS_CORETYPE=Sandybridge`) with one numerical thread per rank. The
 workflow keeps the original component and relative L2 thresholds. An extra
 `auto-blas` run of the half-load case records CPU-selected behavior on
-each host for diagnosis. Its files are separate from the controlled
-comparison. The installed solver and launchers keep automatic dispatch.
+each host. Its current Linux and Windows fields must pass the same limits
+as the fixed-kernel comparison. The standard launcher uses automatic
+dispatch when no kernel is specified.
 
 The earlier forced Haswell kernel led to a native crash on a Windows runner
 with both the baseline and the updated executable. Automatic selection on
@@ -152,9 +153,12 @@ on each runner. Use `BESLE_BASELINE_BIN` with an absolute path to that build
 to enable this check locally. The static cube and first transient step at
 full and half load use the original 18-key format on the baseline binary.
 With a selected OpenBLAS kernel, both binaries also rerun the half-load case
-using automatic dispatch. Each comparison between builds on the same host
-is required to pass. The separate cross-host CPU-dispatch comparison reports
-a warning if the results exceed the same tolerances on different CPUs.
+using automatic dispatch. Compare the readers on each host with matched
+arithmetic, original stress recovery and regional inversion. Separately,
+compare the old strict results with the new defaults. Any failed strict
+migration blocks the comparison job. The old automatic dispatch across
+hosts remains a diagnostic. These migration checks are independent of
+the installed numerical acceptance criteria.
 
 ### Input errors, replay and boundary constraints
 
@@ -234,3 +238,32 @@ logs with `python3 tests/solver/compare_assembly.py linux.log windows.log`.
 Only candidates independently recovered in both partitions are listed.
 The first 4096 stored values below 1e-23 are logged for diagnosis. These
 summaries can localize pattern changes but cannot prove solution equality.
+
+### Offline checks of reference data and solver profiles
+
+Use Python 3.12 and NumPy with the matching source tree. Keep the original
+Actions ZIP names with the numeric artifact ID and a hyphen prepended.
+Place the General, installed, controls, solver-linux and historical
+`historico.zip` archives together in `data`. Unpack the solver-linux,
+solver-windows and packaging-tests folders as for `acceptance.py`.
+
+~~~bash
+python3 tests/solver/check_reference_fields.py \
+  --package current/packaging-tests --baseline previous/packaging-tests \
+  --linux solver-linux --windows solver-windows --out checks/fields
+python3 tests/solver/profile_matrix.py data checks/profiles
+~~~
+
+The first command checks the prescribed rigid modes of the shear cube,
+samples the original P2 loaded face, separates the stress and strain
+contributions in P0, and locates strict migration differences. Its exit
+status concerns data integrity. The original VTK fields remain unchanged.
+The constitutive calculation assumes the supplied Material_9 matrix and
+tensor shear strains. It checks internal consistency only.
+
+The matrix command verifies the recorded methods, inputs and executable
+identities. It evaluates all pairs, including cross-profile comparisons
+and P0 history when supplied. It returns 1 on any numerical disagreement.
+Read `methods.csv` alongside `matrix.csv`. A fixed BLAS kernel alone does
+not identify the regional method. These additional comparisons do not
+alter the results or the thresholds of `acceptance.py`.

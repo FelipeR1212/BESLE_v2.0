@@ -2,10 +2,12 @@
 import os
 from pathlib import Path
 from shutil import copyfile
-from phase4 import exe, out, inventory, write, launch
+from phase4 import ENV, exe, out, inventory, write, launch
 from runtime_inventory import identity
 
 def main():
+    # Keep the math matched to the historical build for all four trials.
+    ENV.update(BESLE_STRESS_RECOVERY="legacy", BESLE_DRM_MASS="inverse")
     out.mkdir(parents=True)
     h=inventory(exe,True)
     h["suite"]="P0 history matrix"

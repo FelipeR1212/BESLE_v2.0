@@ -21,7 +21,7 @@ def prepare():
     guard="        ! In direct mode the host transfers F itself to the caller."
     d=apply_once(dr.read_text(),guard,
         "        IF (sub_me==0) CALL trial_capture(F_reg,'F',reg)\n"+guard)
-    pos="LOGICAL FUNCTION direct_mass_enabled(order)"
+    pos="LOGICAL FUNCTION direct_mass_enabled(order,ordered)"
     d=apply_once(d,pos,
         """SUBROUTINE trial_capture(values,label,region)
     IMPLICIT NONE

@@ -19,7 +19,8 @@ WIN = os.name == "nt"
 ROOT = Path.cwd()
 ENV = os.environ.copy()
 for key in ("BESLE_MAX_STEPS","BESLE_STATIC_SOLVER","BESLE_CONFIG_FILE","OPENBLAS_CORETYPE",
-            "BESLE_TRACE_ASSEMBLY","MSMPI_DISABLE_SHM","BESLE_LAB_OPTION"):
+            "BESLE_TRACE_ASSEMBLY","MSMPI_DISABLE_SHM","BESLE_LAB_OPTION",
+            "BESLE_STRESS_RECOVERY","BESLE_DRM_MASS"):
     ENV.pop(key,None)
 ENV.update(OPENBLAS_VERBOSE="2", OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1",
            GOTO_NUM_THREADS="1", MKL_NUM_THREADS="1", GFORTRAN_UNBUFFERED_ALL="y",
@@ -45,7 +46,7 @@ def monitor(cmd,cwd,env,dest,binary,timeout,console="BESLE.log"):
     detail={"binary":identity(binary),"samples":[],"modules":{},"rank_modules":{},
             "settings":{k:v for k,v in env.items() if k in ("GOTO_NUM_THREADS","MKL_NUM_THREADS",
              "OMP_NUM_THREADS","OPENBLAS_CORETYPE","OPENBLAS_NUM_THREADS","BESLE_LAB_OPTION",
-             "MSMPI_PROGRESS_SPIN_LIMIT","MSMPI_DISABLE_SHM")}}
+             "BESLE_DRM_MASS","BESLE_STRESS_RECOVERY","MSMPI_PROGRESS_SPIN_LIMIT","MSMPI_DISABLE_SHM")}}
     seen={}
     target=os.path.normcase(str(binary.resolve()))
     stamp=0
@@ -155,6 +156,8 @@ def run(suite):
     tests=[]
     fixed="Sandybridge"
     if suite=="p0":
+        # Reproduce the original dispatch experiment independently of current defaults.
+        ENV.update(BESLE_STRESS_RECOVERY="legacy", BESLE_DRM_MASS="inverse")
         fast=ROOT/"build-fast/bin"/exe.name
         for arithmetic,prog in [("strict",exe),("fast",fast)]:
             for mode,core in (("fixed",fixed),("auto",None)):

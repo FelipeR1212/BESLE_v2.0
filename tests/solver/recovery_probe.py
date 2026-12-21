@@ -64,7 +64,9 @@ if __name__=="__main__":
             raise ValueError("Need an unchanged backup")
         path.write_text(patch(path.read_text()))
     elif sys.argv[1]=="run":
-        from phase4 import exe, out, launch, inventory, write
+        from phase4 import ENV, exe, out, launch, inventory, write
+        # The probe instruments the original inversion, then solves the same systems.
+        ENV.update(BESLE_STRESS_RECOVERY="legacy", BESLE_DRM_MASS="inverse")
         out.mkdir(parents=True)
         h=inventory(exe,exe.suffix==".exe")
         write(out/"host.json",h)

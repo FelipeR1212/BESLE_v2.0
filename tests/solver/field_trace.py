@@ -55,11 +55,7 @@ def prepare():
             WRITE(trace_vec) Stress, Strain
             FLUSH(trace_vec)
             IF (step==Steps) CLOSE(trace_vec)""")
-    response_text = apply_once(response.read_text(),
-        "    use_balanced = recovery_mode=='balanced' .AND. Transient==1 .AND. Failure==0",
-        "    use_balanced = recovery_mode=='balanced' .AND. Failure==0")
     main.write_text(program)
-    response.write_text(response_text)
 
 
 def run(case):
@@ -91,6 +87,7 @@ def run(case):
         inputs(folder,case,8)
         env=ENV.copy()
         env.pop("BESLE_LOCAL_SHARED_CPU",None)
+        env["BESLE_DRM_MASS"]="inverse"
         env["BESLE_TEST_VARIANT"]=variant
         env["BESLE_STRESS_RECOVERY"]="balanced" if variant=="balanced" else "legacy"
         if variant=="auto":

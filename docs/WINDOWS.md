@@ -171,33 +171,31 @@ Editing `BESLE.nml` directly and launching
 results are archived under `history`, and uninstalling BESLE does not remove
 these user projects.
 
+The standard launcher uses MUMPS and automatic OpenBLAS dispatch in a
+clean environment. With failure disabled, transient cases and multi-region
+quasi-static models with element groups use a scaled, pivoted LAPACK solve
+for the local stress and gradient equations at the three element nodes.
+
+On eligible multi-region transients, rank zero solves the regional mass
+equation `M F = G That - H Uhat` by partial pivoting. The standard profile
+uses a fixed operation order in the right solve. Both direct methods sum
+the products in increasing inner-index order with contraction disabled.
+They require automatic memory management and no failure, cracks or body
+forces. Regions above 2,048 unknowns retain the distributed inverse.
+The profile records all direct solves in `drm_mass_solves` and the subset
+with fixed-order LU in `drm_ordered_solves`.
+
 Two additional CMDs select explicit profiles on AVX-capable Windows x64
 systems. They set options only in the child process. Windows must confirm
 AVX support before the launcher archives an earlier run.
 
-- Use `run-reproducible.cmd` for MUMPS with the Sandybridge OpenBLAS kernel.
-  For linear transients with failure disabled, this also solves the local
-  stress and gradient equations with a scaled, pivoted LAPACK solve for
-  all three nodes. It preserves the original equations and output units.
-  Static cases and failure analyses keep the original stress calculation.
-  To compare the same transient on Linux use one BLAS thread, the same
-  MPI count, `OPENBLAS_CORETYPE=Sandybridge` on an AVX-capable x64 CPU
-  with `BESLE_STRESS_RECOVERY=balanced` and `BESLE_DRM_MASS=solve`.
-  On eligible multi-region transients this profile solves the regional
-  mass equation `M F = G That - H Uhat` with pivoted LU and a transposed
-  solve on rank zero. The two products on the right are accumulated in
-  increasing inner-index order with contraction disabled. This avoids
-  CPU-dependent reduction order in the compiler's MATMUL implementation.
-  It can cost more than the default path. Differences in assembly, BLAS or
-  MPI may still cause roundoff. Compare all fields with the specified
-  tolerances. The global MUMPS solver remains unchanged. This
-  option requires no failure, crack or body forces and automatic memory
-  management. Regions above 2,048 unknowns retain the distributed inverse.
-  The cap bounds one additional transpose to 32 MiB. Check the number of
-  regions using direct solves in `drm_mass_solves` in the profile.
-  The ordinary Windows helper clears `BESLE_DRM_MASS` and uses the
-  legacy inverse by default. To reproduce an older project, check that
-  `BESLE_STRESS_RECOVERY` is unset or set to `legacy`.
+- Use `run-reproducible.cmd` for MUMPS with the Sandybridge OpenBLAS kernel
+  and a transposed LAPACK solve for the same regional equation. The size
+  cap limits the extra transpose to 32 MiB. For a matching Linux x64 run,
+  use an AVX-capable CPU, one BLAS thread, the same MPI count,
+  `OPENBLAS_CORETYPE=Sandybridge`, `BESLE_STRESS_RECOVERY=balanced` and
+  `BESLE_DRM_MASS=solve`. The two regional methods can differ by roundoff.
+  Keep the profile consistent across hosts and compare every field.
 - Use `run-static-front.cmd` for experimental frontal LU with the same kernel
   and three threads for dense fronts. MPI assembles the system. Rank zero
   factors it once and verifies each right-hand side. Use only fixed linear
@@ -208,9 +206,11 @@ AVX support before the launcher archives an earlier run.
   tree. Allow about 21 GB just for the two scratch files, plus space for
   the run and sufficient memory for assembly and factorization.
 
-The ordinary helper retains the existing environment and defaults to MUMPS
-and automatic OpenBLAS dispatch. There is no automatic solver retry. The
-launcher records the selected profile, observed kernels, stress recovery method, process count and
+The launcher clears any inherited `BESLE_DRM_MASS` before selecting the
+regional method. To check the old inversion path, run the solver directly
+with `BESLE_DRM_MASS=inverse` and `BESLE_STRESS_RECOVERY=legacy`.
+There is no automatic solver retry. The launcher records the selected
+profile, observed kernels, stress recovery method, process count and
 file hashes in `numerical-profile.json` beside the VTK files. Check this record
 and `BESLE.log` when comparing machines. Only a bundled DLL is hashed.
 For an uninstalled developer build using a DLL from the toolchain, the

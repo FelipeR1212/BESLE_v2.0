@@ -13,9 +13,9 @@ from phase4 import ENV, WIN, exe, write
 from regression import inputs
 from runtime_inventory import inventory
 
-BUILD = "441dc2687ae45dec3ec9c41599f9cac956904a69"
-SETUP = "5a334dcbc82b40c18d9846114f255bf9e871bdef0c357a40f1f2c5166d092f43"
-ENGINE = "d81a506d2f97cda0e4a5ea9a02390352956d53c76b530a14ffc17c40d3ab0ed8"
+BUILD = "e945c4c1062c01dccfafc5e0026174921086b386"
+SETUP = "0a6220af0bf9e9d20009abdb18eb40927d16f657d9fa4889f51a9b6a9951b64b"
+ENGINE = "dba4a758bd52a024d31b3308f9ffcd8d0a27e0faed32bf85b1a7cafd813e269d"
 LAUNCHER = "762d448bc3a8b5b63aae3c7ecb227358ac3e9d571196922e11a4c5fd4c1a29ff"
 
 

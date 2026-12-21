@@ -20,7 +20,7 @@ import winreg
 version = {"old": "2.1.0", "new": "2.1.1"}
 ids = {"old": "7D2A7DC5-1CD5-4A25-8C1B-87D31E2F7B10", "new": "4DBF269E-6E68-44B6-9374-EBD28FCA4485"}
 expected = {"old": "a6623dea9f543cd10ec8342e24b40e0e0fe5bba829d86601a1481d870b84f7cf",
-            "new": "5a334dcbc82b40c18d9846114f255bf9e871bdef0c357a40f1f2c5166d092f43"}
+            "new": "0a6220af0bf9e9d20009abdb18eb40927d16f657d9fa4889f51a9b6a9951b64b"}
 first, remove = sys.argv[1:]
 second, keep = ({"old": "new", "new": "old"}[k] for k in (first, remove))
 evidence = Path("evidence").resolve()
@@ -32,7 +32,7 @@ app = {k: programs / "BESLE" / v for k, v in version.items()}
 setup = {k: Path("installers", f"BESLE-{v}-Windows-x64-Setup.exe").resolve() for k, v in version.items()}
 report = dict(os=platform.platform(), cpu=platform.machine(), build=os.environ["GITHUB_SHA"],
               run=os.environ["GITHUB_RUN_ID"], install=[first, second], uninstall=[remove, keep],
-              source_run=50655233348, events=[], passed=False)
+              source_run=50698566024, events=[], passed=False)
 
 
 def check(condition, message):
@@ -99,7 +99,7 @@ def inspect(k, installed):
         hashes = {name: sha(app[k] / name) for name in ("BESLE.exe", "run-besle.ps1", "run-besle.cmd", "unins000.exe")}
         check(payload.setdefault(k, hashes) == hashes, "Installed files changed")
         if k == "new":
-            check(hashes["BESLE.exe"] == "d81a506d2f97cda0e4a5ea9a02390352956d53c76b530a14ffc17c40d3ab0ed8", "Engine")
+            check(hashes["BESLE.exe"] == "dba4a758bd52a024d31b3308f9ffcd8d0a27e0faed32bf85b1a7cafd813e269d", "Engine")
             check(hashes["run-besle.ps1"] == "762d448bc3a8b5b63aae3c7ecb227358ac3e9d571196922e11a4c5fd4c1a29ff", "Launcher")
     return dict(display=display, folder=str(app[k]), shortcuts=links, present=installed)
 

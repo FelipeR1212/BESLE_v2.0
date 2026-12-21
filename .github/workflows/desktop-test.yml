@@ -1,0 +1,53 @@
+name: BESLE desktop validation rehearsal
+on:
+  push:
+    branches: [feature/windows-2.1.1]
+    paths:
+      - '.github/workflows/desktop-test.yml'
+      - 'tests/solver/Desktop-Test.ps1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  rehearse:
+    if: github.repository == 'FelipeR1212/BESLE_v2.0'
+    runs-on: windows-2022
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: phase3-installer-1
+          path: package
+          run-id: 50698566024
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify the desktop gate and exercise the server path in Windows PowerShell
+        env:
+          HOST_KIND: ${{ runner.environment }}
+        shell: pwsh
+        run: |
+          Copy-Item tests/solver/Desktop-Test.ps1,tests/solver/Validate-BESLE.ps1 package
+          New-Item -ItemType Directory -Path package/config | Out-Null
+          foreach ($f in @("Model.dat", "Iso_nu03.dat","P1A.nml","P2A.nml","P2B.nml")) {
+            Copy-Item "tests/solver/config/$f" package/config
+          }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File package/Desktop-Test.ps1
+          if ($LASTEXITCODE -ne 42) { throw "Server should be refused by the Windows 11 client gate." }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File package/Desktop-Test.ps1 -HostedTest
+          if ($LASTEXITCODE -ne 0) { throw "Rehearsal failed." }
+          $s = Get-Content desktop-evidence/estado.json -Raw | ConvertFrom-Json
+          if ($s.status -ne 'server_test_passed' -or $s.windows11_native_x64 -or $s.desktop_verified) {
+            throw "Rehearsal is not desktop evidence."
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: server-rehearsal
+          path: desktop-evidence
+          if-no-files-found: warn
+          retention-days: 14

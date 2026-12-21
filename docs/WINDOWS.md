@@ -185,7 +185,12 @@ AVX support before the launcher archives an earlier run.
   with `BESLE_STRESS_RECOVERY=balanced` and `BESLE_DRM_MASS=solve`.
   On eligible multi-region transients this profile solves the regional
   mass equation `M F = G That - H Uhat` with pivoted LU and a transposed
-  solve on rank zero. It leaves the global MUMPS solver unchanged. This
+  solve on rank zero. The two products on the right are accumulated in
+  increasing inner-index order with contraction disabled. This avoids
+  CPU-dependent reduction order in the compiler's MATMUL implementation.
+  It can cost more than the default path. Differences in assembly, BLAS or
+  MPI may still cause roundoff. Compare all fields with the specified
+  tolerances. The global MUMPS solver remains unchanged. This
   option requires no failure, crack or body forces and automatic memory
   management. Regions above 2,048 unknowns retain the distributed inverse.
   The cap bounds one additional transpose to 32 MiB. Check the number of

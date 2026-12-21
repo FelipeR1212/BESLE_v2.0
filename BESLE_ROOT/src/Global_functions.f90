@@ -614,9 +614,11 @@ SUBROUTINE Par_Div_32(nt_sub, n_A, scounts, displs)
 
 END SUBROUTINE Par_Div_32
 !===============================================================================!
-SUBROUTINE Matmul_parallel2(nt,me,Matrix_A,Matrix_B,Matrix_C)
+SUBROUTINE Matmul_parallel2(nt,me,Matrix_A,Matrix_B,Matrix_C,ordered_product)
     USE BESLE_MPI, ONLY: broadcast_buffer
     USE mpi
+    LOGICAL, INTENT(IN) :: ordered_product
+    INTEGER :: ir, jc, kterm
     INTEGER :: nt, me
     REAL(8), ALLOCATABLE :: Matrix_A(:,:) ,Matrix_B(:,:) ,Matrix_C(:,:)  
     
@@ -701,7 +703,20 @@ SUBROUTINE Matmul_parallel2(nt,me,Matrix_A,Matrix_B,Matrix_C)
 
             ! Result = mat_A * sub_mat_B
             ALLOCATE(sub_mat_C(scounts(n),scounts(sub_me+1)))
-            sub_mat_C = MATMUL(mat_A,sub_mat_B)
+            IF (ordered_product) THEN
+                ! Hold the inner dimension in increasing order on every rank.
+                ! Vectorize across independent rows, never across the reduction.
+                sub_mat_C = 0.0d0
+                DO jc=1,SIZE(sub_mat_B,2)
+                    DO kterm=1,SIZE(mat_A,2)
+                        DO ir=1,SIZE(mat_A,1)
+                            sub_mat_C(ir,jc) = sub_mat_C(ir,jc) + mat_A(ir,kterm)*sub_mat_B(kterm,jc)
+                        END DO
+                    END DO
+                END DO
+            ELSE
+                sub_mat_C = MATMUL(mat_A,sub_mat_B)
+            END IF
 
             ! Join results in the host: mat_C
             IF (sub_me.EQ.0) THEN

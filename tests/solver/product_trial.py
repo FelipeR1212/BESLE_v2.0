@@ -22,7 +22,7 @@ def prepare():
     for prefix, a, b, c, x, y, z in [
             ("G", "G_reg", "That_reg", "GT_reg", "G", "T", "P"),
             ("H", "H_reg", "Uhat_reg", "HU_reg", "H", "U", "Q")]:
-        call = f"            CALL Matmul_parallel2(nt,me,{a},{b},{c})"
+        call = f"            CALL Matmul_parallel2(nt,me,{a},{b},{c},.TRUE.)"
         src = apply_once(src, call, f"""            IF (me==0) THEN
                 CALL trial_capture({a},'{x}',i)
                 CALL trial_capture({b},'{y}',i)
@@ -36,7 +36,11 @@ def prepare():
     body = body.replace(decl, decl + """
     CHARACTER(16) :: trial_mode
     INTEGER :: ii_tr, jj_tr, kk_tr, lda_tr, ldb_tr, nc_tr""", 1)
-    line = "            sub_mat_C = MATMUL(mat_A,sub_mat_B)"
+    start = body.index("            IF (ordered_product) THEN")
+    stop = body.index("            END IF\n", start) + len("            END IF")
+    line = body[start:stop]
+    if "sub_mat_C = MATMUL(mat_A,sub_mat_B)" not in line:
+        raise ValueError("Unexpected product code")
     body = apply_once(body, line, """            CALL GET_ENVIRONMENT_VARIABLE('BESLE_PRODUCT_TRIAL',trial_mode)
             lda_tr = SIZE(mat_A,1)
             ldb_tr = SIZE(mat_A,2)

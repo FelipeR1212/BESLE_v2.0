@@ -1306,6 +1306,7 @@ jobs:
           Copy-Item package\phase3.json validation\installed
           Get-CimInstance Win32_OperatingSystem | Select-Object Caption,TotalVisibleMemorySize,FreePhysicalMemory,TotalVirtualMemorySize
           Get-PSDrive -PSProvider FileSystem | Format-Table Name,Used,Free
+          $env:HOST_KIND = "${{ runner.environment }}"
           python tests/solver/installed_matrix.py "$app" ${{ matrix.ranks }}
           if ($LASTEXITCODE -ne 0) { throw "Installed phase 4 checks failed." }
       - uses: actions/upload-artifact@v4

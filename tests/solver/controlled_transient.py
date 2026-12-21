@@ -52,9 +52,8 @@ def run(ranks):
         (ranks>4 and "Ordering based on SCOTCH" not in trace)):
         raise SystemExit("Incomplete T3 validation or inconsistent ordering")
 
-    if ranks==8:
-        from controlled_cases import collect
-        collect(out)
+    from controlled_cases import collect
+    collect(out,ranks=ranks)
 
 if __name__=="__main__":
     run(int(sys.argv[1]))

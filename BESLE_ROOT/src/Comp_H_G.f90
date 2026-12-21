@@ -192,7 +192,7 @@ SUBROUTINE Matrices_H_G(nt,me,time)
 				GT_reg = 0.d0 !MATMUL(G_reg,That_reg)
             END IF 
             
-            CALL Matmul_parallel2(nt,me,G_reg,That_reg,GT_reg)
+            CALL Matmul_parallel2(nt,me,G_reg,That_reg,GT_reg,solve_mass)
             
             ! Second: HÛ
             IF (me.EQ.0) THEN
@@ -202,7 +202,7 @@ SUBROUTINE Matrices_H_G(nt,me,time)
 				HU_reg = 0.d0 !MATMUL(H_reg,Uhat_reg)
             END IF	
 			
-            CALL Matmul_parallel2(nt,me,H_reg,Uhat_reg,HU_reg)
+            CALL Matmul_parallel2(nt,me,H_reg,Uhat_reg,HU_reg,solve_mass)
             
             ! Third: GT^ - HÛ
             IF (me.EQ.0) THEN
@@ -219,7 +219,7 @@ SUBROUTINE Matrices_H_G(nt,me,time)
                 ! E_reg contains F in this branch. No inverse is formed.
                 IF (me==0) CALL solve_regional_mass(E_reg,GT_reg,M_reg,i)
             ELSE
-                CALL Matmul_parallel2(nt,me,GT_reg,E_reg,M_reg)
+                CALL Matmul_parallel2(nt,me,GT_reg,E_reg,M_reg,.FALSE.)
             END IF
 
             IF (me.EQ.0) THEN

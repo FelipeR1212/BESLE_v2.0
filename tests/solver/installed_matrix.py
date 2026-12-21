@@ -123,9 +123,12 @@ def run(app, ranks):
         raise SystemExit("Review failed runs in summary.json")
 
 
-    if ranks==8:
-        from controlled_cases import collect
-        collect(out,app,env)
+    from controlled_cases import collect
+    collect(out,app,env,ranks)
+    if (os.getenv("HOST_KIND") == "github-hosted" and os.getenv("GITHUB_ACTIONS") == "true"
+            and os.getenv("GITHUB_REPOSITORY") == "FelipeR1212/BESLE_v2.0"):
+        from installed_coverage import unavailable_scratch
+        unavailable_scratch(app, ranks, out / "error-path", env)
 
 if __name__=="__main__":
     run(Path(sys.argv[1]),int(sys.argv[2]))

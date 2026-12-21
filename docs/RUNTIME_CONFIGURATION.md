@@ -303,3 +303,18 @@ impuesto en los vértices compartidos. El programa promedia los componentes
 libres dentro de cada región. Los puntos se muestran en la posición deformada.
 Con la escala de salida predeterminada, reste `Disp` de `POINTS` para seleccionar
 una cara de la geometría original.
+
+### Productos regionales en el perfil reproducible
+
+En Windows, use `run-reproducible.cmd`. En Linux, configure un hilo de BLAS,
+`OPENBLAS_CORETYPE=Sandybridge` en x64 con AVX, `BESLE_STRESS_RECOVERY=balanced`
+y `BESLE_DRM_MASS=solve`. En los transitorios multirregión compatibles, cada
+proceso suma los términos de los productos `G That` y `H Uhat` en orden
+creciente del índice interno antes de resolver `M F = G That - H Uhat`.
+Este cálculo requiere más operaciones explícitas y puede tardar más.
+
+El modo directo se limita a regiones de hasta 2048 incógnitas, con memoria
+automática, sin falla, grietas ni fuerzas de cuerpo. Verifique el número de
+regiones atendidas en `drm_mass_solves`. El perfil ordinario y las regiones
+que quedan fuera de ese límite conservan el producto original. La comparación
+entre plataformas se hace por tolerancia en cada valor y por norma relativa.

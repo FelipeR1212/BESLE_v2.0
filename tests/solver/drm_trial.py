@@ -41,6 +41,9 @@ END SUBROUTINE trial_capture
     end="                DEALLOCATE(E_reg)"
     g=apply_once(hg.read_text(),begin,"            IF (me==0) CALL trial_capture(GT_reg,'R',i)\n"+begin)
     g=apply_once(g,end,"                CALL trial_capture(M_reg,'M',i)\n"+end)
+    # Hold both upstream products fixed across the inverse and solve cases.
+    for target in ("GT_reg", "HU_reg"):
+        g=apply_once(g, target+",solve_mass)", target+",.TRUE.)")
     dr.write_text(d)
     hg.write_text(g)
 

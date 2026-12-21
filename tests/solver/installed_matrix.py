@@ -78,8 +78,8 @@ def run(app, ranks):
                     len(profile["observed_kernels"])!=1 or profile["frontal_lu"] or
                     profile["profile"]!=("Reproducible" if fixed else "Standard") or
                     (fixed and profile["observed_kernels"]!=["Sandybridge"]) or
-                    profile["stress_recovery"]!=("balanced" if p0 and fixed else "legacy") or
-                    ("Stress recovery: balanced DGESV" in log)!=(p0 and fixed) or
+                    profile["stress_recovery"]!=("balanced" if p0 else "legacy") or
+                    ("Stress recovery: balanced DGESV" in log)!=p0 or
                     profile["executable_sha256"].lower()!=host["binary"]["sha256"] or
                     profile["openblas_sha256"].lower()!=dlls["libopenblas.dll"] or
                     config.read_bytes()!=(dest/"BESLE-used.nml").read_bytes() or
@@ -92,9 +92,10 @@ def run(app, ranks):
                     if (not profile["scotch_requested"] or "Ordering based on SCOTCH" not in log or
                         not re.search(r"Number of split nodes\s*=\s*0\b",log)):
                         raise ValueError("Expected an unsplit SCOTCH tree for T3")
-                expected_regions=10 if p0 and fixed else 0
+                expected_regions=10 if p0 else 0
+                method="transpose" if fixed else "ordered"
                 if (profile["drm_mass_solves"]!=expected_regions or
-                    log.count("DRM mass transpose solve, n=432 region=")!=expected_regions):
+                    log.count(f"DRM mass {method} solve, n=432 region=")!=expected_regions):
                     raise ValueError("Unexpected regional mass calculation")
                 expected_block=p0 and fixed and ranks>4 and ranks>profile["local_cpus"]
                 if (profile["transient_single_block"]!=expected_block or

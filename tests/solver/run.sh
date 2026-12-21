@@ -26,6 +26,7 @@ mkdir -p "$out/probe/OOC"
   OMPI_MCA_rmaps_base_oversubscribe=1 "$mpi" -n 8 "$bin/solver-probe$suffix" wide | tee wide.log
   grep -q 'PASS: large Distr_mat2' wide.log
   grep -q 'PASS: large Join_mat2' wide.log
+  grep -q 'PASS: regional mass known solution' normal.log
   grep -q 'PASS: sparse triplets' normal.log
   grep -q 'PASS: 64-bit windows' normal.log
   grep -q 'PASS: optional cohesive' normal.log

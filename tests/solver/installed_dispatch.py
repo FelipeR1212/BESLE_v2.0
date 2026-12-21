@@ -31,6 +31,10 @@ def verify_run(dest, ranks, env):
             config.read_bytes() != (dest / "BESLE-used.nml").read_bytes() or
             {p.name for p in (dest / "Results").glob("*.vtk")} != {"Results_1.vtk"}):
         raise ValueError(f"Invalid half-load configuration or output in {dest}")
+    profile = json.loads((dest / "Results/numerical-profile.json").read_text())
+    if (profile["profile"] != "Standard" or profile["stress_recovery"] != "balanced" or
+            profile["drm_mass_solves"] != 10 or profile["drm_ordered_solves"] != 10):
+        raise ValueError(f"Missing standard regional solves in {dest}")
     info["vtk"] = identity(dest / "Results/Results_1.vtk")
     return info
 

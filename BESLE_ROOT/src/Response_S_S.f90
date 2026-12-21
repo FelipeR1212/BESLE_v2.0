@@ -30,7 +30,10 @@ SUBROUTINE Strain_Stress(ts1,step)
         (recovery_mode/='' .AND. recovery_mode/='legacy' .AND. recovery_mode/='balanced')) THEN
         CALL recovery_error('Expected BESLE_STRESS_RECOVERY=balanced or legacy',0,env_status)
     END IF
-    use_balanced = recovery_mode=='balanced' .AND. Transient==1 .AND. Failure==0
+    ! Scale the mixed-unit system before solving for each nodal load.
+    ! Leave single-region statics and nonlinear analyses on their old path.
+    use_balanced = recovery_mode/='legacy' .AND. Failure==0 .AND. &
+        (Transient==1 .OR. (nreg>1 .AND. BC_groups>0 .AND. Quasi_static==1))
     IF (step==1) THEN
         IF (use_balanced) THEN
             WRITE(*,'(A)') ' Stress recovery: balanced DGESV'
@@ -331,10 +334,12 @@ SUBROUTINE gradient_u(reg,el,n,grad_u_el,sigma_el,use_balanced)
     IPIV = 0
     INFO = 0
     CALL DGETRF(M, N1, Mat, LDA, IPIV, INFO)
+    IF (INFO/=0) CALL recovery_error('Local DGETRF failed',el,INFO)
     LWORK = N1
     ALLOCATE(WORK(LWORK))
     WORK = 0.d0
     CALL DGETRI(N1, Mat, LDA, IPIV, WORK, LWORK, INFO)
+    IF (INFO/=0) CALL recovery_error('Local DGETRI failed',el,INFO)
     DEALLOCATE(IPIV,WORK)
     
     DO i=1,nnos_el

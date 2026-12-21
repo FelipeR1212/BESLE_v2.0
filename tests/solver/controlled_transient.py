@@ -45,12 +45,29 @@ def run(ranks):
     ENV.pop("BESLE_STRESS_RECOVERY",None)
     ENV.pop("BESLE_DRM_MASS",None)
     t3=launch("three-fixed",exe,ranks,"Sandybridge","",540)
-    write(out/"report.json",{**report,"three-fixed":t3})
+    report["three-fixed"]=t3
+    write(out/"report.json",report)
     trace=(out/"three-fixed/BESLE.log").read_text(errors="replace")
     if (not t3["completed"] or t3["rank_traces"]!=ranks or
         "Stress recovery: legacy inverse" not in trace or
         (ranks>4 and "Ordering based on SCOTCH" not in trace)):
         raise SystemExit("Incomplete T3 validation or inconsistent ordering")
+
+    # Full P0 without restricting automatic dispatch. Store the comparison
+    # before raising so every difference remains inspectable.
+    if ranks==2:
+        from acceptance import compare
+        auto=launch("standard-auto",exe,ranks,None,"",1080,True)
+        report["standard-auto"]=auto
+        write(out/"report.json",report)
+        trace=(out/"standard-auto/BESLE.log").read_text(errors="replace")
+        if (not auto["completed"] or auto["rank_traces"]!=ranks or trace.count("DRM mass ordered solve, n=432 region=")!=10 or
+            "Stress recovery: balanced DGESV" not in trace):
+            raise SystemExit("Incomplete P0 standard profile")
+        check=compare(out/label/"Results",out/"standard-auto/Results",200)
+        write(out/"standard-vs-fixed.json",check)
+        if check["status"]!="passed":
+            raise SystemExit("P0 exceeded limits between profiles")
 
     from controlled_cases import collect
     collect(out,ranks=ranks)

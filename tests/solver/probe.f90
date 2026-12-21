@@ -23,6 +23,7 @@ program solver_probe
         call layout_checks()
         call cohesive_checks()
         if (rank == 0) then
+            call regional_lu()
             call simple_shear()
             call tetrahedron()
         end if
@@ -97,6 +98,40 @@ contains
             write(*,'(A,I0,A)') 'PASS: P3 inputs on ',nproc, &
                 ' ranks, 57 regions, 8640 elements, 2 groups, 50 load rows each'
         end if
+    end subroutine
+
+    subroutine regional_lu()
+        use DRM, only: ordered_right_solve, solve_regional_mass
+        ! Non-symmetric F, forced pivots across panels and a partial final
+        ! row tile. Form R from a known right solution before overwriting F.
+        integer, parameter :: n=103
+        integer :: i,j,piv(n),info
+        real(8) :: f(n,n),a(n,n),expected(n,n),r(n,n),x(n,n),ref(n,n)
+        do j=1,n
+            do i=1,n
+                f(i,j)=dble(mod(17*i+23*j,31)-15)/n
+                expected(i,j)=dble(mod(5*i+7*j,27)-13)/17.d0
+            end do
+            i=1+mod(j+36,n)
+            f(i,j)=4.d0
+        end do
+        r=matmul(expected,f)
+        a=f
+        call solve_regional_mass(a,r,x,1,.true.)
+        a=f
+        call solve_regional_mass(a,r,ref,1,.false.)
+        if (.not.all(ieee_is_finite(x)) .or. maxval(abs(x-expected))>1.d-12 .or. &
+            maxval(abs(x-ref))>1.d-12 .or. maxval(abs(matmul(x,f)-r))>1.d-12) &
+            error stop 'Incorrect regional right solve or permutation'
+        ! Exact singularity in the second panel.
+        a=0.d0
+        do j=1,n
+            a(j,j)=1.d0
+        end do
+        a(35,35)=0.d0
+        call ordered_right_solve(n,a,piv,x,info)
+        if (info/=35) error stop 'Expected singular regional pivot 35'
+        print *, 'PASS: regional mass known solution, LAPACK, residual and singular pivot'
     end subroutine
 
     subroutine simple_shear()

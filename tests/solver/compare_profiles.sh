@@ -18,6 +18,9 @@ run_reference() (
   else
     cp "$out/$name/BESLE.nml" "$base/"
   fi
+  # Compare the reader under identical numerical algorithms. The default
+  # solver's separate migration checks below use the production algorithms.
+  export BESLE_DRM_MASS=inverse BESLE_STRESS_RECOVERY=legacy
   cd "$base"
   if [[ "$name" == auto-blas ]]; then unset OPENBLAS_CORETYPE; fi
   BESLE_MAX_STEPS=1 "$mpi" -n 2 "$solver" > BESLE.log 2>&1 || { tail -80 BESLE.log; exit 1; }
@@ -38,10 +41,21 @@ for name in "${baseline_cases[@]}"; do
   run_reference fast-match "$root/build-fast/bin/BESLE$suffix" current
   run_reference baseline-strict "$root/build-phase2-strict/bin/BESLE$suffix" legacy
   check_reference "baseline/$name" "fast-match/$name"
-  check_reference "baseline-strict/$name" "$name"
+  if [[ "$name" == static ]]; then
+    check_reference "baseline-strict/$name" "$name"
+  fi
+  run_reference matched-strict "$bin/BESLE$suffix" current
+  check_reference "baseline-strict/$name" "matched-strict/$name"
   # Keep the direct migration delta visible, including any failed comparisons.
   # The static case includes an intentional change to clamped coordinates.
   if [[ "$name" != static ]]; then
+    report="$out/baseline-strict/$name/migration.json"
+    python3 tools/compare_vtk.py "$out/baseline-strict/$name/Results" "$out/$name/Results" \
+      --rtol 1e-6 --atol 1e-9 --max-relative-l2 1e-10 --report "$report" || {
+        test "$?" = 1 || exit 1
+        require_numeric_delta "$report"
+        echo "::warning::Previous strict and current defaults differ for $name. See the strict migration record."
+      }
     report="$out/baseline/$name/migration.json"
     python3 tools/compare_vtk.py "$out/baseline/$name/Results" "$out/$name/Results" \
       --rtol 1e-6 --atol 1e-9 --max-relative-l2 1e-10 --report "$report" || {

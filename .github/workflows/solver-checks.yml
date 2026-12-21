@@ -185,9 +185,29 @@ jobs:
       - name: Report differences with automatic OpenBLAS dispatch
         if: always()
         run: |
-          for version in baseline/auto-blas auto-blas; do
+          for version in baseline/auto-blas; do
             python3 tools/compare_vtk.py "evidence/solver-linux/$version/Results" \
               "evidence/solver-windows/$version/Results" \
               --rtol 1e-6 --atol 1e-9 --max-relative-l2 1e-10 || \
               echo "::warning::Automatic dispatch exceeds VTK limits for $version. Inspect the comparison."
           done
+          python3 tools/compare_vtk.py evidence/solver-linux/auto-blas/Results evidence/solver-windows/auto-blas/Results \
+            --rtol 1e-6 --atol 1e-9 --max-relative-l2 1e-10
+
+      - name: Check previous strict results independently of the matched reader tests
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          failed = []
+          for system in ("linux", "windows"):
+              for case in ("legacy", "half", "auto-blas"):
+                  report = Path("evidence", "solver-" + system, "baseline-strict", case, "migration.json")
+                  result = json.loads(report.read_text())
+                  print(system, case, result["status"], result["violations"])
+                  if result["status"] != "passed":
+                      failed.append(str(report))
+          if failed:
+              raise SystemExit("Strict migration differences: " + ", ".join(failed))
+          PY

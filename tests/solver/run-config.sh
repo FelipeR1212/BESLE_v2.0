@@ -24,6 +24,8 @@ sed 's/1[.]0000000000000000d8/5.0000000000000000d7/' BESLE_ROOT/BESLE.nml > "$ou
   cd "$out/half"
   BESLE_MAX_STEPS=1 "$mpi" -n 2 "$bin/BESLE$suffix" > BESLE.log 2>&1
   test "$(grep -c 'STEP :' BESLE.log)" = 1
+  test "$(grep -c 'DRM mass ordered solve, n=432 region=' BESLE.log)" = 10
+  grep -q 'Stress recovery: balanced DGESV' BESLE.log
 )
 
 # Keep an independent CPU-dispatch diagnostic alongside the controlled BLAS
@@ -41,7 +43,10 @@ if [[ -n "${OPENBLAS_CORETYPE:-}" ]]; then
     BESLE_MAX_STEPS=1 "$mpi" -n 2 "$bin/BESLE$suffix" > BESLE.log 2>&1
     test "$(grep -c 'STEP :' BESLE.log)" = 1
     test -s Results/Results_1.vtk
+    test "$(grep -c 'DRM mass ordered solve, n=432 region=' BESLE.log)" = 10
+    grep -q 'Stress recovery: balanced DGESV' BESLE.log
   )
+  compare_results half auto-blas
 fi
 
 # Isolate reader regressions from machine-dependent BLAS variation. Run the

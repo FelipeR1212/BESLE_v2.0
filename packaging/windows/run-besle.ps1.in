@@ -468,7 +468,8 @@ public static class BesleCpu {
         observed_kernels = $kernels
         frontal_lu = $isFront
         stress_recovery = $recovery
-        drm_mass_solves = [regex]::Matches($trace, "DRM mass transpose solve, n=").Count
+        drm_mass_solves = [regex]::Matches($trace, "DRM mass (ordered|transpose) solve, n=").Count
+        drm_ordered_solves = [regex]::Matches($trace, "DRM mass ordered solve, n=").Count
         local_cpus = [Environment]::ProcessorCount
         transient_single_block = $trace.Contains("MUMPS shared CPU transient, single block")
         transient_reuses = [regex]::Matches($trace, "Reuse transient LU factors").Count

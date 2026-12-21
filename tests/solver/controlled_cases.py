@@ -69,7 +69,7 @@ def collect(out, app=None, environment=None, ranks=8, transient_only=False):
                 if (folder/"Results").exists():
                     shutil.copytree(folder/"Results", dest/"Results")
             log = (dest/"BESLE.log").read_text(encoding="utf-16" if windows else "utf-8", errors="replace")
-            expected = "balanced DGESV" if case == BIG else "legacy inverse"
+            expected = "balanced DGESV" if case in (BIG,RAMP) else "legacy inverse"
             masses=10 if case==BIG else 0
             if log.count("DRM mass transpose solve, n=1728 region=")!=masses or log.count("DRM mass transpose solve")!=masses:
                 raise ValueError("Unexpected regional mass calculation")

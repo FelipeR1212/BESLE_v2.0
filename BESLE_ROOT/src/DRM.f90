@@ -13,27 +13,42 @@ CONTAINS
 !===============================================================================!
 ! Evaluate the selection on rank zero only. The 2048 limit bounds one
 ! extra dense double-precision transpose to 32 MiB, not total run memory.
-LOGICAL FUNCTION direct_mass_enabled(order)
+LOGICAL FUNCTION direct_mass_enabled(order,ordered)
     IMPLICIT NONE
     INTEGER, INTENT(IN) :: order
+    LOGICAL, INTENT(OUT) :: ordered
     CHARACTER(12) :: mode
     INTEGER :: rc
+    ordered=.FALSE.
     direct_mass_enabled=.FALSE.
     IF (Transient/=1 .OR. Failure/=0 .OR. Bodyforces/=0 .OR. Crack/=0) RETURN
     IF (nreg<=1 .OR. order<1 .OR. order>2048 .OR. Working_memory/=0) RETURN
     CALL GET_ENVIRONMENT_VARIABLE('BESLE_DRM_MASS',mode,STATUS=rc)
-    IF (rc==0) direct_mass_enabled=mode=='solve'
+    IF (rc==1) mode=''
+    IF (rc<0 .OR. rc>1) CALL mass_abort('invalid BESLE_DRM_MASS',0,rc)
+    SELECT CASE(mode)
+    CASE('','ordered')
+        ordered=.TRUE.
+        direct_mass_enabled=.TRUE.
+    CASE('solve')
+        direct_mass_enabled=.TRUE.
+    CASE('inverse')
+        RETURN
+    CASE DEFAULT
+        CALL mass_abort('expected ordered, solve or inverse',0,-1)
+    END SELECT
 END FUNCTION direct_mass_enabled
 
-! Solve M F = R by a single LU of F and a transposed solve with all
-! columns of R^T. Only F is overwritten. R is G That - H Uhat.
-SUBROUTINE solve_regional_mass(f,r,m,region_id)
+! Both direct methods solve M F = R with partial pivoting. Preserve R
+! and overwrite F. Only rank zero selects the method and performs the LU.
+SUBROUTINE solve_regional_mass(f,r,m,region_id,ordered)
     USE, INTRINSIC :: ieee_arithmetic, ONLY: ieee_is_finite
     IMPLICIT NONE
     REAL(8), INTENT(INOUT), CONTIGUOUS :: f(:,:)
     REAL(8), INTENT(IN) :: r(:,:)
     REAL(8), INTENT(OUT), CONTIGUOUS :: m(:,:)
     INTEGER, INTENT(IN) :: region_id
+    LOGICAL, INTENT(IN) :: ordered
     INTEGER :: n,info
     INTEGER, ALLOCATABLE :: piv(:)
     n=SIZE(f,1)
@@ -43,15 +58,98 @@ SUBROUTINE solve_regional_mass(f,r,m,region_id)
         CALL mass_abort('nonfinite input',region_id,-2)
     ALLOCATE(piv(n),STAT=info)
     IF (info/=0) CALL mass_abort('pivot allocation failed',region_id,info)
-    m=TRANSPOSE(r)
-    CALL DGETRF(n,n,f,n,piv,info)
-    IF (info/=0) CALL mass_abort('DGETRF',region_id,info)
-    CALL DGETRS('T',n,n,f,n,piv,m,n,info)
-    IF (info/=0) CALL mass_abort('DGETRS',region_id,info)
+    IF (ordered) THEN
+        m=r
+        CALL ordered_right_solve(n,f,piv,m,info)
+        IF (info/=0) CALL mass_abort('ordered LU pivot',region_id,info)
+        WRITE(*,'(A,I0,A,I0)') ' DRM mass ordered solve, n=',n,' region=',region_id
+    ELSE
+        m=TRANSPOSE(r)
+        CALL DGETRF(n,n,f,n,piv,info)
+        IF (info/=0) CALL mass_abort('DGETRF',region_id,info)
+        CALL DGETRS('T',n,n,f,n,piv,m,n,info)
+        IF (info/=0) CALL mass_abort('DGETRS',region_id,info)
+        m=TRANSPOSE(m)
+        WRITE(*,'(A,I0,A,I0)') ' DRM mass transpose solve, n=',n,' region=',region_id
+    END IF
     IF (.NOT.ALL(ieee_is_finite(m))) CALL mass_abort('nonfinite solution',region_id,-3)
-    m=TRANSPOSE(m)
-    WRITE(*,'(A,I0,A,I0)') ' DRM mass transpose solve, n=',n,' region=',region_id
 END SUBROUTINE solve_regional_mass
+
+! Avoid CPU-specific BLAS reductions for the bounded regional system.
+! P F = L U, so X F = R becomes Y U = R, Z L = Y, X = Z P.
+! In every update only independent rows are vectorized. Panel blocking
+! changes the cache footprint, never the order of the inner sum.
+SUBROUTINE ordered_right_solve(n,f,piv,x,info)
+    USE, INTRINSIC :: ieee_arithmetic, ONLY: ieee_is_finite
+    IMPLICIT NONE
+    INTEGER, INTENT(IN) :: n
+    REAL(8), INTENT(INOUT) :: f(n,n),x(n,n)
+    INTEGER, INTENT(OUT) :: piv(n),info
+    INTEGER, PARAMETER :: panel=32, tile=96
+    INTEGER :: first,last,i,j,k,p
+    REAL(8) :: tmp
+    info=0
+    DO first=1,n,panel
+        last=MIN(n,first+panel-1)
+        DO k=first,last
+            p=k-1+MAXLOC(ABS(f(k:n,k)),DIM=1)
+            IF (f(p,k)==0.d0 .OR. .NOT.ieee_is_finite(f(p,k))) THEN
+                info=k
+                RETURN
+            END IF
+            piv(k)=p
+            IF (p/=k) THEN
+                DO j=1,n
+                    tmp=f(k,j)
+                    f(k,j)=f(p,j)
+                    f(p,j)=tmp
+                END DO
+            END IF
+            f(k+1:n,k)=f(k+1:n,k)/f(k,k)
+            DO j=k+1,last
+                DO i=k+1,n
+                    f(i,j)=f(i,j)-f(i,k)*f(k,j)
+                END DO
+            END DO
+        END DO
+        ! Entire rows have already been permuted, including earlier L
+        ! columns and the trailing matrix. Apply the panel in pivot order.
+        DO j=last+1,n
+            DO k=first,last
+                DO i=k+1,n
+                    f(i,j)=f(i,j)-f(i,k)*f(k,j)
+                END DO
+            END DO
+        END DO
+    END DO
+    DO first=1,n,tile
+        last=MIN(n,first+tile-1)
+        DO j=1,n
+            DO k=1,j-1
+                DO i=first,last
+                    x(i,j)=x(i,j)-x(i,k)*f(k,j)
+                END DO
+            END DO
+            x(first:last,j)=x(first:last,j)/f(j,j)
+        END DO
+        DO j=n,1,-1
+            DO k=n,j+1,-1
+                DO i=first,last
+                    x(i,j)=x(i,j)-x(i,k)*f(k,j)
+                END DO
+            END DO
+        END DO
+    END DO
+    DO j=n,1,-1
+        p=piv(j)
+        IF (p==j) CYCLE
+        DO i=1,n
+            tmp=x(i,j)
+            x(i,j)=x(i,p)
+            x(i,p)=tmp
+        END DO
+    END DO
+END SUBROUTINE ordered_right_solve
 
 SUBROUTINE mass_abort(reason,region_id,status_code)
     USE mpi, ONLY: MPI_Abort,MPI_COMM_WORLD

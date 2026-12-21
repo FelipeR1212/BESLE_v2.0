@@ -58,6 +58,18 @@ class Installer(unittest.TestCase):
             env = dict(OPENBLAS_CORETYPE="Sandybridge", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1", OMP_NUM_THREADS="1")
             log = root / "BESLE.log"
             log.write_text("Core: Sandybridge\n" * 4, encoding="utf-16")
+            profile = result / "numerical-profile.json"
+            expected = dict(profile="Standard", stress_recovery="balanced",
+                            drm_mass_solves=10, drm_ordered_solves=10)
+            with self.assertRaises(FileNotFoundError):
+                verify_run(root, 4, env)
+            for key, wrong in (("profile", "Reproducible"), ("stress_recovery", "legacy"),
+                               ("drm_mass_solves", 9), ("drm_ordered_solves", 0)):
+                with self.subTest(field=key):
+                    profile.write_text(json.dumps({**expected, key: wrong}))
+                    with self.assertRaisesRegex(ValueError, "Missing standard regional solves"):
+                        verify_run(root, 4, env)
+            profile.write_text(json.dumps(expected))
             self.assertEqual(verify_run(root, 4, env)["observed_kernels"], ["Sandybridge"])
             for changed in ("Core: Zen", ""):
                 log.write_text(changed, encoding="utf-16")

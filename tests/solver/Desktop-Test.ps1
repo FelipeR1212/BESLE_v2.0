@@ -189,8 +189,9 @@ public static class TrialCpu {
     $target = @()
     if (!$HostedTest) { $target += '-RequireWindows11X64' }
     $root = Join-Path $work 'Control'
-    & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here 'Validate-BESLE.ps1') -App $program -ExpectedCommit $pin.commit -OutputRoot $root @target
+    & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here 'Validate-BESLE.ps1') -App $program -ExpectedCommit $pin.commit -OutputRoot $root -Fixtures (Join-Path $here "config") @target
     $ret = $LASTEXITCODE
+    Must (Test-Path -LiteralPath $root) "El verificador no inicio. Codigo de salida $ret."
     $jsons = @(Get-ChildItem -LiteralPath $root -Recurse -File -Filter 'validation.json')
     Must ($jsons.Count -eq 1) 'No se genero validation.json.'
     Copy-Item -LiteralPath $jsons[0].FullName -Destination $proof

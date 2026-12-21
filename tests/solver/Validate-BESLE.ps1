@@ -4,11 +4,13 @@ param(
     [string]$OutputRoot = (Join-Path ([Environment]::GetFolderPath("MyDocuments")) "BESLE\2.1.1\checks"),
     [string]$ExpectedCommit,
     [switch]$RequireWindows11X64,
-    [string]$Fixtures = (Join-Path $PSScriptRoot "config")
+    [string]$Fixtures
 )
 
 # Windows PowerShell 5.1. Use new projects, without changing installed files.
 $ErrorActionPreference = "Stop"
+# Resolve relative to this script after Windows PowerShell has bound parameters.
+if (!$Fixtures) { $Fixtures = Join-Path $PSScriptRoot "config" }
 $os = Get-CimInstance Win32_OperatingSystem
 $cpu = @(Get-CimInstance Win32_Processor)[0]
 $machine = switch ([int]$cpu.Architecture) {

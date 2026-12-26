@@ -8,6 +8,7 @@ from pathlib import Path
 import os
 import re
 import shutil
+import subprocess
 
 from group_cases import cube
 from regression import inputs, metrics
@@ -73,6 +74,15 @@ def run():
     write(out/"host.json", inventory(exe, os.name == "nt"))
     shutil.copyfile("build/compile_commands.json", out/"build.json")
     report = {}
+    probe = ROOT/"build/bin"/("solver-probe.exe" if os.name == "nt" else "solver-probe")
+    control = out/"probe"
+    control.mkdir()
+    with (control/"normal.log").open("wb") as stream:
+        subprocess.run([mpi, "-n", "2", probe, "normal"], cwd=control, env=ENV,
+                       stdout=stream, stderr=subprocess.STDOUT, check=True, timeout=160)
+    if "PASS: tilted face, both windings" not in (control/"normal.log").read_text(errors="replace"):
+        raise ValueError("normal control")
+    write(control/"binary.json", identity(probe))
 
     def launch(label, case=FREE, rank=4, datum="mean-z"):
         tag = f"{label}-n{rank}"
@@ -80,6 +90,11 @@ def run():
         for name in ("Results", "OOC", "Mesh/Box", "Material/Data/Isotropic"):
             (folder/name).mkdir(parents=True)
         shutil.copyfile(ROOT/"BESLE_ROOT"/MATERIAL, folder/MATERIAL)
+        if case in ("transient3", "multireg_tension"):
+            files = (["Mesh/Box/Transient.dat", MATERIAL.replace("_7", "_9")]
+                     if case == "transient3" else ["Mesh/Box/Input_data.dat"])
+            for f in files:
+                shutil.copyfile(ROOT/"BESLE_ROOT"/f, folder/f)
         inputs(folder, case, rank)
         if label == "refined":
             refined(folder/"Mesh/Custom/Model.dat")
@@ -109,11 +124,11 @@ def run():
                 raise ValueError("invalid rejection "+tag)
             return
         if (info["exit"] or "MUMPS ERROR" in log or "TOTAL PROCESSING TIME" not in log or
-                "Core: Sandybridge" not in log or len(files) != 1 or
+                "Core: Sandybridge" not in log or len(files) != (3 if case == "transient3" else 1) or
                 ("mean-Z datum set before recovery" in log) != bool(datum) or
                 f"Active MPI processes: {rank}" not in (folder/"Results/run_parameters.txt").read_text()):
             raise ValueError("incomplete run "+tag)
-        if label in ("native", "mean", "roller", "P2A", "P2B", "tension"):
+        if label not in ("negative", "half", "refined"):
             row["metrics"] = metrics(case, folder, rank, False)
         if label == "mean" and abs(row["metrics"]["mean_uz_m"]) > 1e-5:
             raise ValueError("unresolved translation")
@@ -130,6 +145,10 @@ def run():
         launch(key, SUPPORTED if key == "supported" else FREE,
                datum="invalid" if key == "unknown" else "mean-z")
     for case in ("P2A", "P2B"):
+        for rank in RANKS:
+            launch(case, case, rank, None)
+    for case in ("P1A", "P1B", "static_tension_disp", "static_noflags", "static_qs_nosteps",
+                 "inverted", "cavity_tension", "multireg_tension", "transient3"):
         launch(case, case, datum=None)
     launch("refined", "P2A", datum=None)
 

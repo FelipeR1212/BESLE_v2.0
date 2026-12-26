@@ -6,6 +6,8 @@ on:
     paths:
       - 'tests/solver/mean_z_trial.py'
       - 'BESLE_ROOT/src/Module_Solver.f90'
+      - 'BESLE_ROOT/src/Response_D_T.f90'
+      - 'tests/solver/probe.f90'
       - '.github/workflows/mean-z.yml'
 
 permissions:
@@ -43,7 +45,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cmake --build build --parallel 2 --target BESLE
+          cmake --build build --parallel 2 --target BESLE solver-probe
       - name: Exercise the experimental datum, safe rejections and standard controls
         run: python tests/solver/mean_z_trial.py
       - uses: actions/upload-artifact@v4
@@ -111,7 +113,7 @@ jobs:
         shell: msys2 {0}
         run: |
           set -euo pipefail
-          cmake --build build --parallel 2 --target BESLE
+          cmake --build build --parallel 2 --target BESLE solver-probe
       - name: Exercise the experimental datum, safe rejections and standard controls
         run: python tests/solver/mean_z_trial.py
       - uses: actions/upload-artifact@v4

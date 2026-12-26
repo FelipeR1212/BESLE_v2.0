@@ -24,6 +24,7 @@ program solver_probe
         call cohesive_checks()
         if (rank == 0) then
             call regional_lu()
+            call deformed_normals()
             call simple_shear()
             call tetrahedron()
         end if
@@ -132,6 +133,36 @@ contains
         call ordered_right_solve(n,a,piv,x,info)
         if (info/=35) error stop 'Expected singular regional pivot 35'
         print *, 'PASS: regional mass known solution, LAPACK, residual and singular pivot'
+    end subroutine
+
+    subroutine deformed_normals()
+        use Response_D_T, only: Normal_vector
+        real(8) :: n(3), target(3), ref(3), a(3), b_edge(3)
+        integer :: winding, side
+        allocate(ELEM_GEO_NODES_global(1,4), PHY_NODES_global(3,4), Displacement(3,4))
+        PHY_NODES_global=0.d0
+        PHY_NODES_global(2,2)=1.d0
+        PHY_NODES_global(3,3)=1.d0
+        Displacement=0.d0
+        Displacement(2,4)=0.01d0
+        Displacement(3,4)=-0.02d0
+        a=[1.d0,0.d0,0.01d0]
+        b_edge=[0.d0,1.d0,-0.02d0]
+        do winding=1,2
+            ELEM_GEO_NODES_global(1,:)=[1,1,1+winding,4-winding]
+            do side=-1,1,2
+                ref=[0.d0,0.d0,dble(side)]
+                target=side*[-0.01d0,0.02d0,1.d0]
+                target=target/norm2(target)
+                call Normal_vector(ref,1,n)
+                if (.not.all(ieee_is_finite(n))) error stop 'Nonfinite normal'
+                if (maxval(abs(n-target))>1.d-14) error stop 'Winding changed deformed normal'
+                if (max(abs(dot_product(n,a)),abs(dot_product(n,b_edge)))>1.d-14) &
+                    error stop 'Normal is not perpendicular to both deformed edges'
+            end do
+        end do
+        deallocate(ELEM_GEO_NODES_global, PHY_NODES_global, Displacement)
+        print *, 'PASS: tilted face, both windings and outward directions'
     end subroutine
 
     subroutine simple_shear()

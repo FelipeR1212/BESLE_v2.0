@@ -550,7 +550,7 @@ SUBROUTINE Normal_vector(Nf,el,n)
     INTEGER :: el, no1, no2, no3
     REAL(8) :: x1, y1, z1, u1, v1, w1, x2, y2, z2, u2, v2, w2
     REAL(8) :: x3, y3, z3, u3, v3, w3, a(3), b(3), d(3), n(3)
-    REAL(8) :: Nf(3), d_dot_Nf(3), vec
+    REAL(8) :: Nf(3)
 
     ! Node 1 and coordinates ------------------
     no1 = ELEM_GEO_NODES_global(el,2)
@@ -594,28 +594,10 @@ SUBROUTINE Normal_vector(Nf,el,n)
     d = (/a(2)*b(3)-a(3)*b(2),a(3)*b(1)-a(1)*b(3),a(1)*b(2)-a(2)*b(1)/)
     n = d / DSQRT(d(1)**2 + d(2)**2 + d(3)**2)
     
-    ! Projection of d over Normal_face
-    vec = n(1)*Nf(1) + n(2)*Nf(2) + n(3)*Nf(3)
-    d_dot_Nf = vec*Nf
-    
-    IF ((d_dot_Nf(1).LT.0).AND.(Nf(1).GT.0)) THEN
-        n(1) = -n(1)
-    END IF
-    IF ((d_dot_Nf(1).GT.0).AND.(Nf(1).LT.0)) THEN
-        n(1) = -n(1)
-    END IF
-    IF ((d_dot_Nf(2).LT.0).AND.(Nf(2).GT.0)) THEN
-        n(2) = -n(2)
-    END IF
-    IF ((d_dot_Nf(2).GT.0).AND.(Nf(2).LT.0)) THEN
-        n(2) = -n(2)
-    END IF
-    IF ((d_dot_Nf(3).LT.0).AND.(Nf(3).GT.0)) THEN
-        n(3) = -n(3)
-    END IF
-    IF ((d_dot_Nf(3).GT.0).AND.(Nf(3).LT.0)) THEN
-        n(3) = -n(3)
-    END IF
+    ! Reverse the entire normal when winding opposes the reference face.
+    ! Flipping only the components nonzero in Nf loses orthogonality to
+    ! the deformed edges, even for a small tilt of an axis-aligned face.
+    IF (DOT_PRODUCT(n,Nf)<0.d0) n=-n
 
 END SUBROUTINE Normal_vector
 !===============================================================================!

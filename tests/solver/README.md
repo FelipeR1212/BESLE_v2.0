@@ -302,3 +302,42 @@ matched arithmetic separately from the source-to-installer comparison.
 The optional trace totals compare stresses across runs with different BLAS
 dispatch. The historical installer did not record its local equation systems.
 The official historical comparison remains in `acceptance.py`.
+
+### Archived a2e9bb2 exceptions
+
+The two read-only analyses below use Python 3.12 and NumPy. Supply the
+original candidate, P0 precision, combined 18/20, and 2.0.1 reference ZIPs
+in that order. Use a fresh output directory for each analysis. Filenames
+may differ. Digests are pinned inside the scripts.
+
+~~~bash
+python3 tests/solver/candidate_exceptions.py candidate.zip p0.zip grid.zip original.zip audit
+python3 tests/solver/shear_audit.py shear-linux.zip shear-windows.zip systems --candidate candidate.zip
+~~~
+
+The first command reads the 109 recorded statuses and recomputes the
+11 exceptions. Printed Linux 2.0.1 observables, full 2.1.1 VTK comparisons,
+and the earlier Windows installer have separate roles. For P0 the signed
+margin is the absolute discrepancy minus the allowed tolerance. The range
+between the two independent local recovery traces measures sensitivity
+to the choice of reference. It supplies no bound on modeling error.
+
+The second command consumes the four-rank artifacts from the
+[isolated capture](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/51996866740).
+The workflow on the validation branch instruments Fortran only in its
+disposable checkout. Never package an instrumented executable.
+The original shear fixture leaves translation along Z unconstrained.
+After scaling each column by its largest absolute coefficient, inspect
+the numerical rank, rigid mode and left singular projection. The two
+additional runs fix mean Z or first-node Z before field recovery and
+absorb a load component along the least left singular vector. Report the
+residual against the original right-hand side as well as the projected
+one. Compare identical choices across systems. Within one system the
+different choices need not have the same absolute Z coordinates.
+
+The optional baseline comparison uses the unaltered four-rank outputs,
+including the installed Windows program. For P2, distinguish the 96 local
+values on the loaded triangles, the 144 VTK samples including adjacent
+faces, and the area average after merging shared vertices. Both commands
+exit successfully on complete replay of the evidence. Check the recorded
+gate in the reconciliation output for acceptance.

@@ -4,6 +4,8 @@ on:
   push:
     branches: [feature/windows-2.1.1]
     paths:
+      - 'packaging/windows/toolchain.lock'
+      - 'tests/solver/controlled_cases.py'
       - 'tests/solver/controlled_transient.py'
       - '.github/workflows/controlled-transient.yml'
       - 'BESLE_ROOT/src/Response_S_S.f90'

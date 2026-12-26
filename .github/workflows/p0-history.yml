@@ -4,6 +4,7 @@ on:
   push:
     branches: [feature/windows-2.1.1]
     paths:
+      - 'packaging/windows/toolchain.lock'
       - 'tests/solver/history_matrix.py'
       - '.github/workflows/p0-history.yml'
   workflow_dispatch:
@@ -97,7 +98,7 @@ jobs:
               -DBESLE_BUILD_AUXILIARIES=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON "${flags[@]}"
             cmake --build "build-$mode" --parallel 2 --target BESLE
           done
-      - name: Run the same 200 steps in all four builds
+      - name: Run 200 steps in four builds and four single-factor controls
         run: python tests/solver/history_matrix.py
       - uses: actions/upload-artifact@v4
         if: always()

@@ -4,6 +4,7 @@ on:
   push:
     branches: [feature/windows-2.1.1]
     paths:
+      - 'packaging/windows/toolchain.lock'
       - 'BESLE_ROOT/**'
       - 'CMakeLists.txt'
       - 'tests/solver/config/P3.nml'

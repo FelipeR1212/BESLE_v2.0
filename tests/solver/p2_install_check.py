@@ -24,6 +24,24 @@ def edition(text):
     return text.replace("transient = 0", TRIAL)
 
 
+def trace_control(home, target, env, n):
+    # The old PowerShell launcher treats diagnostic stderr as an exception.
+    # Run a separate copy of the same case directly. Do not change that launcher
+    # or attribute the observed kernel to a run that did not log it.
+    mpi = Path(os.environ["ProgramFiles"]) / "Microsoft MPI/Bin/mpiexec.exe"
+    dest = target/"direct"
+    for sub in ("Mesh/Custom", "Material/Data/Isotropic", "Results", "OOC"):
+        (dest/sub).mkdir(parents=True, exist_ok=True)
+    for file in ("BESLE.nml","Mesh/Custom/Model.dat","Material/Data/Isotropic/Iso_nu03.dat"):
+        shutil.copyfile(target/Path(file).name, dest/file)
+    child = dict(env, OPENBLAS_VERBOSE="2", BESLE_CONFIG_FILE=str(dest/"BESLE.nml"))
+    with (dest/"BESLE.log").open("wb") as log:
+        subprocess.run([mpi, "-n", str(n), home/"BESLE.exe"], cwd=dest, env=child,
+                       stdout=log, stderr=subprocess.STDOUT, timeout=240, check=True)
+    result, = (dest/"Results").glob("*.vtk")
+    return identity(result)
+
+
 def collect(app, create, output):
     if (os.name != "nt" or os.getenv("GITHUB_ACTIONS") != "true" or
             os.getenv("HOST_KIND") != "github-hosted" or
@@ -36,7 +54,8 @@ def collect(app, create, output):
     for key in ("OPENBLAS_CORETYPE", "BESLE_MAX_STEPS", "BESLE_DRM_MASS", "BESLE_CONFIG_FILE",
                 "BESLE_LOCAL_SHARED_CPU", "BESLE_STRESS_RECOVERY"):
         env.pop(key, None)
-    env.update(OPENBLAS_VERBOSE="2", OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1",
+    env.pop("OPENBLAS_VERBOSE", None)
+    env.update(OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1",
                MKL_NUM_THREADS="1", GOTO_NUM_THREADS="1", MSMPI_PROGRESS_SPIN_LIMIT="16")
     report = {}
     for version, home in app.items():
@@ -81,6 +100,8 @@ def collect(app, create, output):
             report[label] = dict(exit=p.returncode, nml=identity(nml), result=identity(result),
                                  cores=re.findall(r"\bCore:\s*([\w-]+)",log), face=face,
                                  area=area_check(face), executable=identity(app[version]/"BESLE.exe"))
+            if version == "old":
+                report[label]["direct"] = trace_control(app[version], target, env, n)
             print(label, "samples", face["samples"], "mean", face["sampled_mean_m"],
                   "maximum", face["max_m"], "area", face["area_mean_m"], flush=True)
             (output/"faces.json").write_text(json.dumps(report, indent=2, allow_nan=False), encoding="utf8")

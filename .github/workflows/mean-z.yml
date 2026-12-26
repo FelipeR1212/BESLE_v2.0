@@ -1,10 +1,11 @@
-name: Validate mean Z in the shear problem and refine P2
+name: Validate mean Z in the shear problem and check stress recovery
 
 on:
   push:
     branches: [fix/mean-z-2.1.1]
     paths:
       - 'tests/solver/mean_z_trial.py'
+      - 'tests/solver/normal_transient.py'
       - 'BESLE_ROOT/src/Module_Solver.f90'
       - 'BESLE_ROOT/src/Response_D_T.f90'
       - 'tests/solver/probe.f90'
@@ -20,7 +21,11 @@ env:
 jobs:
   linux:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: ${{ matrix.suite == 'p3' && 85 || 45 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(contains(github.event.head_commit.message, '[recovery]') && '["p0","p3"]' || '["mean-z"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,21 +50,38 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cmake --build build --parallel 2 --target BESLE solver-probe
+          cmake --build build --parallel 2 --target BESLE solver-probe BESLE-General
       - name: Exercise the experimental datum, safe rejections and standard controls
+        if: matrix.suite == 'mean-z'
         run: python tests/solver/mean_z_trial.py
+      - name: Run two 200-step P0 profiles without the static datum
+        if: matrix.suite == 'p0'
+        run: python tests/solver/normal_transient.py
+      - name: Solve the 50-step General case on eight ranks
+        if: matrix.suite == 'p3'
+        shell: bash
+        env:
+          OPENBLAS_CORETYPE: Sandybridge
+          BESLE_FRONT_AUDIT: "0"
+        run: bash tests/solver/run-p3.sh 8
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: mean-z-linux
-          path: validation/lab/
+          name: ${{ matrix.suite }}-linux
+          path: |
+            validation/${{ matrix.suite == 'p3' && 'p3' || 'lab' }}/
+            !validation/**/OOC/
           if-no-files-found: error
           retention-days: 14
           compression-level: 1
 
   windows:
     runs-on: windows-2022
-    timeout-minutes: 25
+    timeout-minutes: ${{ matrix.suite == 'p3' && 85 || 45 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(contains(github.event.head_commit.message, '[recovery]') && '["p0","p3"]' || '["mean-z"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -113,14 +135,27 @@ jobs:
         shell: msys2 {0}
         run: |
           set -euo pipefail
-          cmake --build build --parallel 2 --target BESLE solver-probe
+          cmake --build build --parallel 2 --target BESLE solver-probe BESLE-General
       - name: Exercise the experimental datum, safe rejections and standard controls
+        if: matrix.suite == 'mean-z'
         run: python tests/solver/mean_z_trial.py
+      - name: Run two 200-step P0 profiles without the static datum
+        if: matrix.suite == 'p0'
+        run: python tests/solver/normal_transient.py
+      - name: Solve the 50-step General case on eight ranks
+        if: matrix.suite == 'p3'
+        shell: msys2 {0}
+        env:
+          OPENBLAS_CORETYPE: Sandybridge
+          BESLE_FRONT_AUDIT: "0"
+        run: MPIEXEC="/c/Program Files/Microsoft MPI/Bin/mpiexec.exe" bash tests/solver/run-p3.sh 8
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: mean-z-windows
-          path: validation/lab/
+          name: ${{ matrix.suite }}-windows
+          path: |
+            validation/${{ matrix.suite == 'p3' && 'p3' || 'lab' }}/
+            !validation/**/OOC/
           if-no-files-found: error
           retention-days: 14
           compression-level: 1

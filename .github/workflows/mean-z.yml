@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: ${{ fromJSON(contains(github.event.head_commit.message, '[recovery]') && '["p0","p3"]' || '["mean-z"]') }}
+        suite: ${{ fromJSON(contains(github.event.head_commit.message, '[recovery]') && '["p0","p3"]' || contains(github.event.head_commit.message, '[p3]') && '["p3"]' || '["mean-z"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -57,6 +57,22 @@ jobs:
       - name: Run two 200-step P0 profiles without the static datum
         if: matrix.suite == 'p0'
         run: python tests/solver/normal_transient.py
+      - name: Provide temporary swap on the hosted Linux runner for the 77760-order system
+        if: matrix.suite == 'p3' && runner.environment == 'github-hosted'
+        shell: bash
+        run: |
+          set -euo pipefail
+          free -h
+          df -h .
+          if [[ $(df -BG --output=avail "$RUNNER_TEMP" | tail -1 | tr -dc 0-9) -gt 62 ]]; then
+            swap=$(mktemp "$RUNNER_TEMP/p3-swap.XXXXXX")
+            chmod 600 "$swap"
+            fallocate -l 36G "$swap"
+            sudo chown root:root "$swap"
+            sudo mkswap "$swap"
+            sudo swapon "$swap"
+            free -h
+          fi
       - name: Solve the 50-step General case on eight ranks
         if: matrix.suite == 'p3'
         shell: bash
@@ -76,12 +92,13 @@ jobs:
           compression-level: 1
 
   windows:
+    if: ${{ !contains(github.event.head_commit.message, '[linux-only]') }}
     runs-on: windows-2022
     timeout-minutes: ${{ matrix.suite == 'p3' && 85 || 45 }}
     strategy:
       fail-fast: false
       matrix:
-        suite: ${{ fromJSON(contains(github.event.head_commit.message, '[recovery]') && '["p0","p3"]' || '["mean-z"]') }}
+        suite: ${{ fromJSON(contains(github.event.head_commit.message, '[recovery]') && '["p0","p3"]' || contains(github.event.head_commit.message, '[p3]') && '["p3"]' || '["mean-z"]') }}
     steps:
       - uses: actions/checkout@v4
         with:

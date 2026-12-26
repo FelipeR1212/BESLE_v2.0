@@ -1,0 +1,53 @@
+name: P2 published installer control
+
+on:
+  push:
+    branches: [validation/installed-a2e9bb2]
+    paths:
+      - .github/workflows/p2-published.yml
+      - tests/solver/p2_install_check.py
+      - tests/solver/side_by_side.py
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  coexist:
+    if: github.repository == 'FelipeR1212/BESLE_v2.0'
+    name: P2 on the two installed releases
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: besle-2.1.1-windows-x64
+          path: candidate
+          run-id: 51870149460
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Stage the pinned candidate
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path installers | Out-Null
+          Copy-Item candidate/dist/BESLE-2.1.1-Windows-x64-Setup.exe installers/
+      - name: Get the published 2.1.0-rc1 installer
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release download v2.1.0-rc1 --repo FelipeR1212/BESLE_v2.0 --pattern BESLE-2.1.0-Windows-x64-Setup.exe --dir installers
+      - name: Check pinned packages, projects, history and removal
+        env:
+          HOST_KIND: ${{ runner.environment }}
+        run: python -u tests/solver/side_by_side.py old old
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p2-published
+          path: evidence
+          if-no-files-found: error
+          retention-days: 14

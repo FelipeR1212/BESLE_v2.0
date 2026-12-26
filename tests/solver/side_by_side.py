@@ -16,11 +16,12 @@ if (os.name != "nt" or os.getenv("GITHUB_ACTIONS") != "true" or
         os.getenv("GITHUB_REPOSITORY") != "FelipeR1212/BESLE_v2.0"):
     raise SystemExit("Only for isolated, GitHub-hosted Windows jobs.")
 import winreg
+from p2_install_check import collect
 
 version = {"old": "2.1.0", "new": "2.1.1"}
 ids = {"old": "7D2A7DC5-1CD5-4A25-8C1B-87D31E2F7B10", "new": "4DBF269E-6E68-44B6-9374-EBD28FCA4485"}
 expected = {"old": "a6623dea9f543cd10ec8342e24b40e0e0fe5bba829d86601a1481d870b84f7cf",
-            "new": "0a6220af0bf9e9d20009abdb18eb40927d16f657d9fa4889f51a9b6a9951b64b"}
+            "new": "441358d862bacef8846d1efc587b47b02b79818767e8435d9d0cbe2efcdb2630"}
 first, remove = sys.argv[1:]
 second, keep = ({"old": "new", "new": "old"}[k] for k in (first, remove))
 evidence = Path("evidence").resolve()
@@ -32,7 +33,7 @@ app = {k: programs / "BESLE" / v for k, v in version.items()}
 setup = {k: Path("installers", f"BESLE-{v}-Windows-x64-Setup.exe").resolve() for k, v in version.items()}
 report = dict(os=platform.platform(), cpu=platform.machine(), build=os.environ["GITHUB_SHA"],
               run=os.environ["GITHUB_RUN_ID"], install=[first, second], uninstall=[remove, keep],
-              source_run=50698566024, events=[], passed=False)
+              source_run=51870149460, events=[], passed=False)
 
 
 def check(condition, message):
@@ -99,8 +100,8 @@ def inspect(k, installed):
         hashes = {name: sha(app[k] / name) for name in ("BESLE.exe", "run-besle.ps1", "run-besle.cmd", "unins000.exe")}
         check(payload.setdefault(k, hashes) == hashes, "Installed files changed")
         if k == "new":
-            check(hashes["BESLE.exe"] == "dba4a758bd52a024d31b3308f9ffcd8d0a27e0faed32bf85b1a7cafd813e269d", "Engine")
-            check(hashes["run-besle.ps1"] == "762d448bc3a8b5b63aae3c7ecb227358ac3e9d571196922e11a4c5fd4c1a29ff", "Launcher")
+            check(hashes["BESLE.exe"] == "c434576abb180cb40d294715e4b775732ef543c26cca2f3cee05eb3851940e04", "Engine")
+            check(hashes["run-besle.ps1"] == "38923f75a69fe84b3a4b443ae91e1edb365c48f4eefa84b34adcde0eeb7bfa38", "Launcher")
     return dict(display=display, folder=str(app[k]), shortcuts=links, present=installed)
 
 
@@ -184,6 +185,7 @@ for name in ("BESLE.nml", "Mesh/Box/Transient.dat", "Material/Data/Isotropic/Mat
 simulate(copy, 3)
 check(files(work["old"]) == original, "Original project modified during migration")
 record("migration preserved source")
+collect(app, create, evidence)
 uninstall(remove)
 record("survivor " + keep, state=inspect(keep, True))
 simulate(work[keep], 4)

@@ -5,6 +5,8 @@ on:
     branches: [feature/windows-2.1.1]
     paths:
       - 'packaging/windows/toolchain.lock'
+      - 'tests/solver/installed_general.py'
+      - 'tests/solver/installed_dispatch.py'
       - 'BESLE_ROOT/**'
       - 'CMakeLists.txt'
       - 'tests/solver/config/P3.nml'

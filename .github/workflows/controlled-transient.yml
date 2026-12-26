@@ -5,6 +5,8 @@ on:
     branches: [feature/windows-2.1.1]
     paths:
       - 'packaging/windows/toolchain.lock'
+      - 'tests/solver/phase4.py'
+      - 'BESLE_ROOT/src/DRM.f90'
       - 'tests/solver/controlled_cases.py'
       - 'tests/solver/controlled_transient.py'
       - '.github/workflows/controlled-transient.yml'

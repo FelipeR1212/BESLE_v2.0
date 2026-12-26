@@ -92,8 +92,21 @@ def validate(folder, n, quick, windows, mode="Standard"):
 
 def invoke(args, folder, env, log, timeout):
     with log.open("wb") as f:
-        subprocess.run(args, cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=f,
-                       stderr=subprocess.STDOUT, check=True, timeout=timeout)
+        with subprocess.Popen(args, cwd=folder, env=env, stdin=subprocess.DEVNULL,
+                              stdout=f, stderr=subprocess.STDOUT) as proc:
+            try:
+                status = proc.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                # On the disposable runner CMD launches PowerShell and MPI.
+                # Stopping CMD alone leaves the project locked during cleanup.
+                if os.name == "nt" and proc.poll() is None:
+                    kill = Path(os.environ["SystemRoot"]) / "System32/taskkill.exe"
+                    subprocess.run([kill, "/PID", str(proc.pid), "/T", "/F"], check=False)
+                if proc.poll() is None:
+                    proc.kill()
+                raise
+            if status:
+                raise subprocess.CalledProcessError(status, args)
 
 
 def linux_reference(exe, dest, n, env):
@@ -143,7 +156,9 @@ def replay(n, out, temp, env, app, exe, mode):
                 env.pop("BESLE_MAX_STEPS", None)
         (p / "BESLE.nml").write_text(config(original, n, quick), encoding="ascii")
         try:
-            timeout = 1200 if app and n == 8 and not quick else 630
+            # At eight MPI ranks on four virtual CPUs the full Standard run
+            # repeatedly factors the matrix. The first two hosts took 11-12 s/step.
+            timeout = 3900 if app and n == 8 and not quick and mode == "Standard" else 630
             invoke(args, p, env, dest / "console.log" if app else p / "BESLE.log", timeout)
         finally:
             for file in ("BESLE.log", "BESLE.nml", "BESLE-used.nml", *DATA):

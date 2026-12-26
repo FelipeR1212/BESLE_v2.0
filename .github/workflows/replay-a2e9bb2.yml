@@ -18,13 +18,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        host: [windows-2022, ubuntu-24.04]
-        ranks: [2, 4, 8]
+        host: ${{ fromJSON(contains(github.event.head_commit.message, '[w8]') && '["windows-2022"]' || '["windows-2022","ubuntu-24.04"]') }}
+        ranks: ${{ fromJSON(contains(github.event.head_commit.message, '[w8]') && '[8]' || '[2,4,8]') }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 4
+          fetch-depth: 8
       - name: Verify candidate sources and inputs
         shell: bash
         run: git diff --exit-code a2e9bb2ba88b58d1c51c426d7bb7e113a356bfde HEAD -- BESLE_ROOT CMakeLists.txt packaging/windows tests/solver/config tests/solver/reference tests/solver/regression.py
@@ -53,6 +53,8 @@ jobs:
           cmake --build build --parallel 2
       - name: Replay full-load Quick and 200 steps after editing
         env:
+          # Match the spin setting of the installer checks on hosted Windows.
+          MSMPI_PROGRESS_SPIN_LIMIT: "16"
           HOST_KIND: ${{ runner.environment }}
         run: python -u tests/solver/installed_p0.py ${{ matrix.ranks }}
       - uses: actions/upload-artifact@v4

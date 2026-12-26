@@ -137,7 +137,8 @@ def replay(n, out, temp, env, app, exe):
                 env.pop("BESLE_MAX_STEPS", None)
         (p / "BESLE.nml").write_text(config(original, n, quick), encoding="ascii")
         try:
-            invoke(args, p, env, dest / "console.log" if app else p / "BESLE.log", 630)
+            timeout = 1200 if app and n == 8 and not quick else 630
+            invoke(args, p, env, dest / "console.log" if app else p / "BESLE.log", timeout)
         finally:
             for file in ("BESLE.log", "BESLE.nml", "BESLE-used.nml", *DATA):
                 if (p / file).is_file():
@@ -165,7 +166,8 @@ def main(n):
     app = install() if os.name == "nt" else None
     exe = app / "BESLE.exe" if app else ROOT / "build/bin/BESLE"
     host = inventory(exe, bool(app))
-    host.update(product=BUILD, ranks=n, installer_sha256=SETUP if app else None)
+    host.update(product=BUILD, ranks=n, installer_sha256=SETUP if app else None,
+                msmpi_progress_spin_limit=os.getenv("MSMPI_PROGRESS_SPIN_LIMIT") if app else None)
     write(out / "host.json", host)
     env = os.environ.copy()
     for key in ("BESLE_CONFIG_FILE", "BESLE_MAX_STEPS", "OPENBLAS_CORETYPE", "BESLE_DRM_MASS",

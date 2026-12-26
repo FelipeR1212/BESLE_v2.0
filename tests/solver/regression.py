@@ -125,7 +125,7 @@ def metrics(case, folder, ranks, installed):
     out["DOF"] = 3 * len(u)
     out["warnings"] = log.count("WARNING: the volume")
     if case in FACES:
-        out.update(measure(files[0]))
+        out.update(measure(files[0], p2=case.startswith("P2")))
         if case.startswith("P2"):
             fixed = [d for p, d in zip(x, u) if abs(p[0]) < 1e-10]
             if len(fixed) != 144 or any(any(d) for d in fixed):

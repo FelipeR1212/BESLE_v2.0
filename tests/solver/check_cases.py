@@ -9,7 +9,10 @@ from check_static import field
 from p2_face import area_check, measure_face
 
 
-def measure(file, length=0.01):
+def measure(file, length=0.01, *, p2=None):
+    # The runner knows the case even when the output directory is renamed.
+    if p2 is None:
+        p2 = file.parent.parent.name.startswith("P2")
     tokens = file.read_text().split()
     x, u, stress, strain = [field(tokens, key, n) for key, n in
                             (("POINTS", 3), ("Disp", 3), ("Sigma_ij", 6), ("Epsilon_ij", 6))]
@@ -26,7 +29,7 @@ def measure(file, length=0.01):
         if name == "ux":
             result["ux_max"] = max(face)
             result["loaded_samples"] = len(face)
-            if length == 0.01 and file.parent.parent.name.startswith("P2"):
+            if length == 0.01 and p2:
                 if len(face) != 144:
                     raise ValueError("Incomplete P2 face in the reference configuration")
                 # Diagnostic only. A narrow mask on deformed coordinates

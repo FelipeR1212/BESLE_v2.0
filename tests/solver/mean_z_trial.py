@@ -189,6 +189,7 @@ def run():
     launch("refined", "P2A", datum=None)
 
     # Sensitivity studies run last and never replace any original fixture.
+    # Keep a descriptive folder name and require P2 face metrics by case.
     launch("reverse_P2", "P2A", datum=None)
     launch("reverse_shear")
     launch("mirror")

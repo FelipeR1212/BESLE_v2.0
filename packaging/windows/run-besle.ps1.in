@@ -374,7 +374,9 @@ public static class BesleCpu {
     }
     Remove-Item Env:BESLE_LOCAL_SHARED_CPU, Env:BESLE_DRM_MASS -ErrorAction SilentlyContinue
     if ($NumericalMode -eq "Reproducible") {
-        $env:BESLE_DRM_MASS = "solve"
+        # Keep the regional algorithm identical to Standard. The fixed
+        # kernel and the optional shared-CPU MUMPS path remain independent.
+        $env:BESLE_DRM_MASS = "ordered"
     }
     if ($NumericalMode -eq "Reproducible" -and $mpiProcesses -gt [Environment]::ProcessorCount) {
         $env:BESLE_LOCAL_SHARED_CPU = "1"

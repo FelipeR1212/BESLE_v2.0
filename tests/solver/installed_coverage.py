@@ -82,7 +82,7 @@ def sweep_host(out, first, app=None, env=None):
     order = {2: [2, 4, 8, 2], 4: [4, 8, 2, 4], 8: [8, 2, 4, 8]}[first]
     write(out / "sequence.json", order)
     for i, ranks in enumerate(order, 1):
-        collect(out / f"sample-{i}", app, env, ranks, transient_only=True)
+        collect(out / f"sample-{i}", app, env, ranks, transient_only=True, mode="transpose")
 
 
 def main(ranks, sweep):
@@ -95,7 +95,7 @@ def main(ranks, sweep):
         if sweep:
             sweep_host(out, ranks)
         else:
-            collect(out, ranks=ranks)
+            collect(out, ranks=ranks, mode="transpose")
         return
     if (os.getenv("HOST_KIND") != "github-hosted" or os.getenv("GITHUB_ACTIONS") != "true"
             or os.getenv("GITHUB_REPOSITORY") != "FelipeR1212/BESLE_v2.0"):
@@ -123,7 +123,7 @@ def main(ranks, sweep):
     if sweep:
         sweep_host(out, ranks, app, env)
     else:
-        collect(out, app, env, ranks)
+        collect(out, app, env, ranks, mode="transpose")
     unavailable_scratch(app, ranks, out / "error-path", env)
 
 

@@ -76,6 +76,11 @@ def check_case(folder, case, ranks, installed, host, info):
                 not load or float(load[1].replace("D","E")) != 5.e7 or "Steps scheduled: 1\n" not in params or
                 {f.name for f in (folder/"Results").glob("*.vtk")} != {"Results.vtk"}):
             raise ValueError("Wrong diagnostic load or step count")
+        regions = re.findall(r"DRM mass ordered solve, n=432 region=(\d+)", log)
+        if (sorted(map(int, regions)) != list(range(1,11)) or log.count("DRM mass ") != 10 or
+                "Stress recovery: balanced DGESV" not in log or
+                (installed and (profile["drm_ordered_solves"] != 10 or profile["drm_mass_solves"] != 10))):
+            raise ValueError("Half load must use ordered mass and balanced recovery in both profiles")
         info["vtk"] = identity(folder/"Results/Results.vtk")
         info["metrics"] = metrics(case, folder, ranks, installed)
 

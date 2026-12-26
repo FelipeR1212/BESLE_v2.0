@@ -312,12 +312,13 @@ producto en orden creciente del índice interno. La opción estándar usa
 pivoteo parcial y un orden fijo de operaciones para resolver por la derecha.
 OpenBLAS selecciona el núcleo de CPU de forma automática en un entorno limpio.
 
-En Windows, `run-reproducible.cmd` fija el núcleo Sandybridge y selecciona
-la resolución transpuesta con LAPACK. Para reproducir este perfil en Linux
+En Windows, `run-reproducible.cmd` fija el núcleo Sandybridge y conserva
+la misma resolución regional de orden fijo que el perfil estándar. En Linux
 x64 con AVX, configure un hilo de BLAS, `OPENBLAS_CORETYPE=Sandybridge`,
-`BESLE_STRESS_RECOVERY=balanced` y `BESLE_DRM_MASS=solve`. Compare los
-resultados con el mismo perfil y número de procesos. Las dos formas de
-resolver el sistema pueden producir diferencias de redondeo.
+`BESLE_STRESS_RECOVERY=balanced` y `BESLE_DRM_MASS=ordered` para reproducir
+este perfil. Los lanzadores reproducibles anteriores usaban la resolución
+transpuesta con LAPACK. Para contrastarla, ejecute directamente el motor
+con `BESLE_DRM_MASS=solve`. Verifique el método registrado en cada prueba.
 
 El cálculo directo requiere memoria automática y regiones de hasta 2048
 incógnitas, sin falla, grietas ni fuerzas de cuerpo. En los demás casos se

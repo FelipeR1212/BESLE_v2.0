@@ -1,5 +1,4 @@
 """Match P0 across historical and current sources without installing diagnostic binaries."""
-import os
 from pathlib import Path
 from shutil import copyfile
 from phase4 import ENV, exe, out, inventory, write, launch
@@ -21,6 +20,28 @@ def main():
         # All four builds run with the native dispatch on this machine.
         report[label]=launch(label,solver,2,None,"",430,True)
         write(out/"report.json",report)
+    # Same strict executable and native BLAS. Change one factor at a time
+    # to isolate local recovery, regional assembly and their interaction.
+    for label, recovery, mass in (
+        ("balanced-inverse", "balanced", "inverse"),
+        ("legacy-ordered", "legacy", "ordered"),
+        ("balanced-transpose", "balanced", "solve"),
+        ("standard", None, None),
+    ):
+        for key, value in (("BESLE_STRESS_RECOVERY", recovery), ("BESLE_DRM_MASS", mass)):
+            if value is None:
+                ENV.pop(key, None)
+            else:
+                ENV[key] = value
+        report[label] = launch(label, exe, 2, None, "", 430, True)
+        write(out/"report.json", report)
+        text = (out/label/"BESLE.log").read_text(errors="replace")
+        expected = "legacy inverse" if recovery == "legacy" else "balanced DGESV"
+        count = 0 if mass == "inverse" else 10
+        method = "transpose" if mass == "solve" else "ordered"
+        if ("Stress recovery: " + expected not in text or text.count("DRM mass ") != count or
+                text.count(f"DRM mass {method} solve, n=432 region=") != count):
+            raise SystemExit("Unexpected solver method for " + label)
     if any(not r["completed"] or r["rank_traces"]!=2 for r in report.values()):
         raise SystemExit("A run or library trace is incomplete")
     if len({tuple(r["kernels"]) for r in report.values()})!=1:

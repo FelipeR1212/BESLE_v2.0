@@ -177,8 +177,8 @@ quasi-static models with element groups use a scaled, pivoted LAPACK solve
 for the local stress and gradient equations at the three element nodes.
 
 On eligible multi-region transients, rank zero solves the regional mass
-equation `M F = G That - H Uhat` by partial pivoting. The standard profile
-uses a fixed operation order in the right solve. Both direct methods sum
+equation `M F = G That - H Uhat` by partial pivoting. Both the standard and
+reproducible profiles use the same fixed-order right solve. They sum
 the products in increasing inner-index order with contraction disabled.
 They require automatic memory management and no failure, cracks or body
 forces. Regions above 2,048 unknowns retain the distributed inverse.
@@ -190,12 +190,12 @@ systems. They set options only in the child process. Windows must confirm
 AVX support before the launcher archives an earlier run.
 
 - Use `run-reproducible.cmd` for MUMPS with the Sandybridge OpenBLAS kernel
-  and a transposed LAPACK solve for the same regional equation. The size
-  cap limits the extra transpose to 32 MiB. For a matching Linux x64 run,
-  use an AVX-capable CPU, one BLAS thread, the same MPI count,
+  and fixed-order regional LU. For a matching Linux x64 run, use an
+  AVX-capable CPU, one BLAS thread, the same MPI count,
   `OPENBLAS_CORETYPE=Sandybridge`, `BESLE_STRESS_RECOVERY=balanced` and
-  `BESLE_DRM_MASS=solve`. The two regional methods can differ by roundoff.
-  Keep the profile consistent across hosts and compare every field.
+  `BESLE_DRM_MASS=ordered`. Older reproducible launchers used the transposed
+  LAPACK solve. It remains available for direct diagnostic runs with
+  `BESLE_DRM_MASS=solve`. Check the actual methods before comparing older results.
 - Use `run-static-front.cmd` for experimental frontal LU with the same kernel
   and three threads for dense fronts. MPI assembles the system. Rank zero
   factors it once and verifies each right-hand side. Use only fixed linear

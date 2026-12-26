@@ -9,13 +9,13 @@ def run(ranks):
     shutil.copyfile("build/compile_commands.json",out/"build.json")
     ENV.pop("BESLE_LOCAL_SHARED_CPU",None)
     ENV["BESLE_STRESS_RECOVERY"]="balanced"
-    ENV["BESLE_DRM_MASS"]="solve"
+    ENV["BESLE_DRM_MASS"]="ordered"
     label="balanced-fixed"
     result=launch(label,exe,ranks,"Sandybridge","",1080,True)
     write(out/"report.json",{label:result})
     log=(out/label/"BESLE.log").read_text(errors="replace")
     if (not result["completed"] or result["rank_traces"]!=ranks or
-        log.count("DRM mass transpose solve, n=432 region=")!=10 or
+        log.count("DRM mass ordered solve, n=432 region=")!=10 or
         "Stress recovery: balanced DGESV" not in log or "legacy inverse" in log):
         raise SystemExit("Incomplete transient, recovery or runtime trace")
     report={label:result}
@@ -30,7 +30,7 @@ def run(ranks):
         write(out/"report.json",report)
         trace=(out/"balanced-shared/BESLE.log").read_text(errors="replace")
         if (not trial["completed"] or trial["rank_traces"]!=8 or
-            trace.count("DRM mass transpose solve, n=432 region=")!=10 or
+            trace.count("DRM mass ordered solve, n=432 region=")!=10 or
             trace.count("Reuse transient LU factors")!=199 or
             trace.count("Initialize an instance of the package")!=1 or
             trace.count("Solution has been assembled on the host.")!=200 or
@@ -69,8 +69,8 @@ def run(ranks):
         if check["status"]!="passed":
             raise SystemExit("P0 exceeded limits between profiles")
 
-    from controlled_cases import collect
-    collect(out,ranks=ranks)
+    from controlled_cases import collect_paired
+    collect_paired(out,ranks=ranks)
 
 if __name__=="__main__":
     run(int(sys.argv[1]))

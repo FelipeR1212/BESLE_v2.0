@@ -93,9 +93,9 @@ def run(app, ranks):
                         not re.search(r"Number of split nodes\s*=\s*0\b",log)):
                         raise ValueError("Expected an unsplit SCOTCH tree for T3")
                 expected_regions=10 if p0 else 0
-                method="transpose" if fixed else "ordered"
                 if (profile["drm_mass_solves"]!=expected_regions or
-                    log.count(f"DRM mass {method} solve, n=432 region=")!=expected_regions):
+                    profile["drm_ordered_solves"]!=expected_regions or
+                    log.count("DRM mass ordered solve, n=432 region=")!=expected_regions):
                     raise ValueError("Unexpected regional mass calculation")
                 expected_block=p0 and fixed and ranks>4 and ranks>profile["local_cpus"]
                 if (profile["transient_single_block"]!=expected_block or
@@ -124,8 +124,8 @@ def run(app, ranks):
         raise SystemExit("Review failed runs in summary.json")
 
 
-    from controlled_cases import collect
-    collect(out,app,env,ranks)
+    from controlled_cases import collect_paired
+    collect_paired(out,app,env,ranks)
     if (os.getenv("HOST_KIND") == "github-hosted" and os.getenv("GITHUB_ACTIONS") == "true"
             and os.getenv("GITHUB_REPOSITORY") == "FelipeR1212/BESLE_v2.0"):
         from installed_coverage import unavailable_scratch

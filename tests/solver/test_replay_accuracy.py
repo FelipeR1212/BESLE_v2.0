@@ -1,14 +1,45 @@
 """Offline coverage for runtime identity and the diagnostic P0 comparison."""
 import math
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
+from zipfile import ZipFile
 
 import numpy as np
 
 from candidate_runtime import kernel, sample
+from candidate_pairs import canonical
+from profile_matrix import check_series
+from published_p2 import past_failure
 from replay_accuracy import aggregate, expected_mask, partial_prefix
 
 
 class ReplayChecks(unittest.TestCase):
+    def test_only_mpi_count_can_change(self):
+        two = b"&BESLE_CONFIG\r\n mpi_processes = 2,\r\n transient = 0\r\n/\r\n"
+        eight = two.replace(b"= 2,", b"= 8,").replace(b"\r", b"")
+        self.assertEqual(canonical(two, 2), canonical(eight, 8))
+        self.assertNotEqual(canonical(two, 2), canonical(eight.replace(b"= 0", b"= 1"), 8))
+        for invalid in (eight, two+two, two.replace(b"= 2,", b"= 20,")):
+            with self.assertRaises(ValueError):
+                canonical(invalid, 2)
+
+    def test_one_step_chooses_the_correct_result(self):
+        with TemporaryDirectory() as tmp, ZipFile(Path(tmp)/"quick.zip", "w") as z:
+            z.writestr("Results/Results.vtk", b"static")
+            with self.assertRaisesRegex(ValueError, "VTK inventory"):
+                check_series("P0-Quick", {"w":(z, "Results/", None)}, 1440, 1, Path(tmp), numbered=True)
+
+    def test_legacy_error_does_not_count_as_success(self):
+        info = dict(exit=1, infog1=["-13"], vtk=[])
+        log = "INFOG(1)= -13\n ...COMPLETED!"
+        self.assertTrue(past_failure(info, log, [])["completed_marker_after_error"])
+        self.assertFalse(past_failure(info, "COMPLETED!\nINFOG(1)=-13", [])["completed_marker_after_error"])
+        for item, text, files in ((info, log, ["Results.vtk"]), (info, log+"TOTAL PROCESSING TIME", []),
+                                  ({**info,"exit":0}, log, []), (info,"INFOG(1)=-130", [])):
+            with self.assertRaises(ValueError):
+                past_failure(item, text, files)
+
     def test_step_and_region_indexing(self):
         entry = dict(step=200, component=6, region=10, rows="1439,1440", multiplicity=2)
         mask = expected_mask([entry])

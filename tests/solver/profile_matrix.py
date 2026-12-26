@@ -80,12 +80,13 @@ def input_files(z, prefix, case, names, inputs):
         exigir(inputs.setdefault(key, h) == h, (key, 'input data mismatch'))
 
 
-def check_series(label, sources, points, steps, out):
+def check_series(label, sources, points, steps, out, *, numbered=False):
     """Sources map a label to (archive, results prefix, optional P3 manifest)."""
     pairs = list(combinations(sources, 2))
     metrics = {p: [] for p in pairs}
     files, rows, differences = [], [], []
-    names = ['Results.vtk'] if steps == 1 else [f'Results_{i}.vtk' for i in range(1, steps+1)]
+    names = (['Results.vtk'] if steps == 1 and not numbered else
+             [f'Results_{i}.vtk' for i in range(1, steps+1)])
     for key, (z, prefix, manifest) in sources.items():
         found = [x[len(prefix):] for x in z.namelist() if x.startswith(prefix) and x.endswith('.vtk')]
         exigir(sorted(found) == sorted(names), (label, key, 'VTK inventory'))

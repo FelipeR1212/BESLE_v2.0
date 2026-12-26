@@ -1,0 +1,64 @@
+name: Installed P0 and same-rank reference replay
+on:
+  push:
+    branches: [validation/installed-a2e9bb2]
+    paths:
+      - '.github/workflows/replay-a2e9bb2.yml'
+      - 'tests/solver/installed_p0.py'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  replay:
+    if: github.repository == 'FelipeR1212/BESLE_v2.0'
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [windows-2022, ubuntu-24.04]
+        ranks: [2, 4, 8]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+      - name: Verify candidate sources and inputs
+        shell: bash
+        run: git diff --exit-code a2e9bb2ba88b58d1c51c426d7bb7e113a356bfde HEAD -- BESLE_ROOT CMakeLists.txt packaging/windows tests/solver/config tests/solver/reference tests/solver/regression.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: besle-2.1.1-windows-x64
+          path: package
+          run-id: 51870149460
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build with Open MPI and MUMPS
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gfortran ninja-build openmpi-bin libopenmpi-dev \
+            libmumps-ptscotch-dev libscalapack-openmpi-dev libopenblas-dev liblapack-dev
+          lib=/usr/lib/x86_64-linux-gnu
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_Fortran_COMPILER=mpifort -DBESLE_BUILD_AUXILIARIES=OFF \
+            -DBESLE_BUILD_SOLVER_TESTS=ON \
+            -DMUMPS_DMUMPS_LIBRARY="$lib/libdmumps_ptscotch.so" \
+            -DMUMPS_COMMON_LIBRARY="$lib/libmumps_common_ptscotch.so"
+          cmake --build build --parallel 2
+      - name: Replay full-load Quick and 200 steps after editing
+        env:
+          HOST_KIND: ${{ runner.environment }}
+        run: python -u tests/solver/installed_p0.py ${{ matrix.ranks }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: replay-${{ runner.os }}-${{ matrix.ranks }}
+          path: validation/replay/
+          if-no-files-found: error
+          retention-days: 14

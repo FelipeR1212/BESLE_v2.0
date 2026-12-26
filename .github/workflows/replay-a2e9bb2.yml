@@ -56,11 +56,11 @@ jobs:
           # Match the spin setting of the installer checks on hosted Windows.
           MSMPI_PROGRESS_SPIN_LIMIT: "16"
           HOST_KIND: ${{ runner.environment }}
-        run: python -u tests/solver/installed_p0.py ${{ matrix.ranks }}
+        run: python -u tests/solver/installed_p0.py ${{ matrix.ranks }} --mode ${{ runner.os == 'Windows' && contains(github.event.head_commit.message, '[fixed]') && 'Reproducible' || 'Standard' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: replay-${{ runner.os }}-${{ matrix.ranks }}
+          name: replay-${{ runner.os == 'Windows' && contains(github.event.head_commit.message, '[fixed]') && 'fixed-' || '' }}${{ runner.os }}-${{ matrix.ranks }}
           path: validation/replay/
           if-no-files-found: error
           retention-days: 14

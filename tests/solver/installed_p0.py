@@ -59,7 +59,7 @@ def config(original, n, quick):
     return text if quick else text.replace("1.0000000000000000d8", "5.0000000000000000d7")
 
 
-def validate(folder, n, quick, windows):
+def validate(folder, n, quick, windows, mode="Standard"):
     steps = 1 if quick else 200
     result = folder / "Results"
     actual = (result / "run_parameters.txt").read_text()
@@ -78,10 +78,15 @@ def validate(folder, n, quick, windows):
     if windows:
         profile = json.loads((result / "numerical-profile.json").read_bytes())
         require(profile["executable_sha256"].lower() == ENGINE and profile["mpi_processes"] == n and
-                profile["profile"] == "Standard" and profile["stress_recovery"] == "balanced" and
+                profile["profile"] == mode and profile["stress_recovery"] == "balanced" and
                 profile["drm_ordered_solves"] == profile["drm_mass_solves"] == 10 and
                 (folder / "BESLE-used.nml").read_bytes() == (folder / "BESLE.nml").read_bytes(),
                 "Wrong executable, parameters or numerical mode")
+        if mode == "Reproducible":
+            require(profile["observed_kernels"] == ["Sandybridge"], "Expected fixed kernel")
+            if n > profile["local_cpus"] and not quick:
+                require(profile["transient_single_block"] and profile["transient_reuses"] == steps-1,
+                        "Missing shared-CPU solve or transient reuse")
     return [identity(f) for f in files]
 
 
@@ -105,7 +110,7 @@ def linux_reference(exe, dest, n, env):
         shutil.rmtree(p / "OOC")
 
 
-def replay(n, out, temp, env, app, exe):
+def replay(n, out, temp, env, app, exe, mode):
     original = (SOURCE / "BESLE.nml").read_text()
     if app:
         system = Path(os.environ["SystemRoot"]) / "System32"
@@ -122,8 +127,9 @@ def replay(n, out, temp, env, app, exe):
         dest = out / name
         dest.mkdir()
         if app:
-            args = (launcher + ["-Mode", "Quick", "-ProjectPath", p] if quick
-                    else [system / "cmd.exe", "/d", "/c", "run-this-simulation.cmd"])
+            helper = "run-reproducible.cmd" if mode == "Reproducible" else "run-this-simulation.cmd"
+            args = (launcher + ["-Mode", "Quick", "-NumericalMode", mode, "-ProjectPath", p] if quick
+                    else [system / "cmd.exe", "/d", "/c", helper])
         else:
             p = temp / name
             for subdir in ("Mesh/Box", "Material/Data/Isotropic", "OOC", "Results"):
@@ -145,7 +151,7 @@ def replay(n, out, temp, env, app, exe):
                     shutil.copyfile(p / file, dest / Path(file).name)
             if (p / "Results").exists():
                 shutil.copytree(p / "Results", dest / "Results")
-        files = validate(dest, n, quick, bool(app))
+        files = validate(dest, n, quick, bool(app), mode)
         write(dest / "files.json", files)
         if quick:
             first = files[0]
@@ -160,13 +166,14 @@ def replay(n, out, temp, env, app, exe):
                 pin(app)
 
 
-def main(n):
+def main(n, mode):
+    require(os.name == "nt" or mode == "Standard", "NumericalMode is a Windows launcher setting")
     out = ROOT / "validation/replay"
     out.mkdir(parents=True)
     app = install() if os.name == "nt" else None
     exe = app / "BESLE.exe" if app else ROOT / "build/bin/BESLE"
     host = inventory(exe, bool(app))
-    host.update(product=BUILD, ranks=n, installer_sha256=SETUP if app else None,
+    host.update(product=BUILD, ranks=n, installer_sha256=SETUP if app else None, mode=mode,
                 msmpi_progress_spin_limit=os.getenv("MSMPI_PROGRESS_SPIN_LIMIT") if app else None)
     write(out / "host.json", host)
     env = os.environ.copy()
@@ -178,7 +185,7 @@ def main(n):
     if not app:
         env["OPENBLAS_CORETYPE"] = "Sandybridge"
     with TemporaryDirectory(prefix="P0 replay ") as tmp:
-        replay(n, out, Path(tmp), env, app, exe)
+        replay(n, out, Path(tmp), env, app, exe, mode)
     if not app:
         linux_reference(exe, out, n, env)
 
@@ -186,4 +193,6 @@ def main(n):
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("n", type=int, choices=RANKS)
-    main(parser.parse_args().n)
+    parser.add_argument("--mode", choices=("Standard", "Reproducible"), default="Standard")
+    args = parser.parse_args()
+    main(args.n, args.mode)

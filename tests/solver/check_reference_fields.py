@@ -20,6 +20,15 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1] / "BESLE_ROOT"
 
 
+def p0_stiffness():
+    # Material_9.dat uses engineering shear strains. The VTK uses tensor strain.
+    path = ROOT / "Material/Data/Isotropic/Material_9.dat"
+    matrix = np.array([line.split() for line in path.read_text().splitlines()[-6:]], dtype=float)
+    matrix[:, 3:] *= 2.
+    exigir(np.array_equal(matrix, 200000. * np.eye(6)), "Unexpected P0 stiffness")
+    return matrix
+
+
 def p0(baseline, package, out):
     old, current = (p / "runtime-edit" for p in (baseline, package))
     config = (old / "BESLE-used.nml").read_bytes()
@@ -30,11 +39,7 @@ def p0(baseline, package, out):
         exigir(re.findall(rf"^\s*{k}\s*=\s*(\S+)", nml, flags=re.M) == [v], k)
     mat = ROOT / "Material/Data/Isotropic/Material_9.dat"
     mesh = ROOT / "Mesh/Box/Transient.dat"
-    # The last six lines store the stiffness matrix in MPa. VTK stores
-    # tensor strain. The material matrix uses engineering shear strains.
-    stiffness = np.array([line.split() for line in mat.read_text().splitlines()[-6:]], dtype=float)
-    stiffness[:, 3:] *= 2.
-    exigir(np.array_equal(stiffness, 200000. * np.eye(6)), "Unexpected P0 stiffness")
+    stiffness = p0_stiffness()
     histories = [p / "modified-results" for p in (old, current)]
     names = [f"Results_{i}.vtk" for i in range(1, 201)]
     for folder in histories:
@@ -151,6 +156,7 @@ def guide(package, out):
 def migration(linux, windows, out):
     """Check the old and new algorithms independently on each CI host."""
     pairs, deltas = [], []
+    stiffness = p0_stiffness()
     for system, root in (("linux",linux), ("windows",windows)):
         for case in ("legacy", "half", "auto-blas"):
             before, matched, current = (root / prefix / case for prefix in ("baseline-strict","matched-strict",""))
@@ -172,13 +178,21 @@ def migration(linux, windows, out):
             pairs.append(dict(system=system, case=case, matched_pass=a["pasa"], matched_count=a["excesos"],
                               matched_l2=a["L2"], current_pass=b["pasa"], current_count=b["excesos"],
                               current_l2=b["L2"]))
+            # Each run uses its own strain. The local geometry is deformed,
+            # so a doubled half-load stress is not a full-load reference.
+            s0, s1 = [d["Epsilon_ij"] @ stiffness.T for d in (original,actual)]
             for field in ("POINTS", "Disp", "Sigma_ij", "Epsilon_ij", "sigma_VM"):
                 x, y = original[field], actual[field]
                 limit = 1.e-9 + 1.e-6 * abs(x)
                 for j, c in zip(*np.where(abs(y-x) > limit)):
+                    residuals = {}
+                    if field == "Sigma_ij":
+                        residuals = dict(old_residual_MPa=float(x[j,c]-s0[j,c]),
+                                         new_residual_MPa=float(y[j,c]-s1[j,c]),
+                                         strain_term_MPa=float(s1[j,c]-s0[j,c]))
                     deltas.append(dict(system=system, case=case, field=field, row=int(j)+1,
                                        component=int(c)+1, before=float(x[j,c]), after=float(y[j,c]),
-                                       limit=float(limit[j,c]), delta=float(y[j,c]-x[j,c])))
+                                       limit=float(limit[j,c]), delta=float(y[j,c]-x[j,c]), **residuals))
     salida(out / "migration_locations.json", deltas)
     tabla(out / "migration.csv", pairs)
 

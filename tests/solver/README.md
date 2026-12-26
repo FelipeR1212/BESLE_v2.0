@@ -267,3 +267,38 @@ and P0 history when supplied. It returns 1 on any numerical disagreement.
 Read `methods.csv` alongside `matrix.csv`. A fixed BLAS kernel alone does
 not identify the regional method. These additional comparisons do not
 alter the results or the thresholds of `acceptance.py`.
+
+For builds with paired bar runs, add `--paired` to the profile matrix
+command. This requires both profiles on the same host and executable at
+each rank count, ten ordered solves, and identical input bytes within
+each pair. It keeps the original 28 comparisons in a separate CSV and
+computes all 91 comparisons across the 14 trajectories.
+
+### Independent P0 diagnostics
+
+With Python 3.12 and NumPy, place the archived Linux and Windows probe
+ZIPs from `923f60c6db001e0ad3b353b5015bd9eeed176181` in a separate
+directory called `probe`. Include the same-build `p0-history-a` and
+`p0-history-b` archives in `data` alongside the current Windows package
+and `historico.zip`. The commands below keep the probe results separate
+from both installers.
+
+~~~bash
+python3 tests/solver/p0_precision.py probe/*-recovery-linux.zip checks/precision/linux
+python3 tests/solver/p0_precision.py probe/*-recovery-windows.zip checks/precision/windows
+python3 tests/solver/p0_crosscheck.py data checks/history --precision checks/precision
+~~~
+
+The first two commands solve each saved 15 by 15 system for the three
+right-hand sides with exact fractions. They check every residual, interpolate
+and average within each region, then round to binary64 for the VTK comparison.
+The reference covers local stress recovery on the recorded inputs. It cannot
+validate the continuum model, global assembly or time integration.
+
+The last command verifies the recorded flags, runtime, input and VTK hashes
+and compares every pair of 200-step histories on each Windows host. It exits
+with status 1 for numerical disagreements. Inspect the two controls with
+matched arithmetic separately from the source-to-installer comparison.
+The optional trace totals compare stresses across runs with different BLAS
+dispatch. The historical installer did not record its local equation systems.
+The official historical comparison remains in `acceptance.py`.

@@ -23,18 +23,54 @@ def record(archive, path):
     return json.loads(archive.read(path))
 
 
-def method(z, prefix, case, label, methods):
+def method(z, prefix, case, label, methods, *, ordered=False):
     raw = z.read(prefix+'BESLE.log')
     log = raw.decode('utf-16' if raw.startswith(b'\xff\xfe') else 'utf8', errors='replace')
     solves = re.findall(r'DRM mass (ordered|transpose) solve, n=(\d+) region=(\d+)', log)
     expected = '1728' if case == 'transient_17280' else '432'
     kernels = sorted(set(re.findall(r'\bCore:\s*([\w-]+)', log)))
-    exigir(len(solves) == 10 and len({s[0] for s in solves}) == 1 and
+    exigir(len(solves) == log.count('DRM mass ') == 10 and len({s[0] for s in solves}) == 1 and
+           (not ordered or solves[0][0] == 'ordered') and
            {s[1] for s in solves} == {expected} and sorted(int(s[2]) for s in solves) == list(range(1,11))
            and 'Stress recovery: balanced DGESV' in log and 'TOTAL PROCESSING TIME' in log and
            len(kernels) == 1 and 'BESLE ABORTED' not in log, (case,label,'methods'))
     methods.append(dict(case=case, series=label, mass=solves[0][0], n=int(expected), regions=len(solves),
                         kernel=kernels[0], archive=Path(z.filename).name, log_sha256=huella(raw)))
+
+
+def paired_bar(z, n, windows, binary):
+    """Check the two local runs independently before adding cross-host pairs."""
+    case = 'transient_17280'
+    folders = [f'{key}/{case}/' for key in ('controlled','standard')]
+    for name in ('BESLE.nml', 'Mesh/Box/Bar.dat', 'Material/Data/Isotropic/Material_9.dat'):
+        exigir(z.read(folders[0]+name) == z.read(folders[1]+name), (case, name, 'changed input'))
+    for prefix, profile in zip(folders, ('Reproducible','Standard')):
+        trace = record(z, prefix+'runtime.json')
+        metric = record(z, prefix+'metrics.json')
+        exigir(trace['binary']['sha256'] == binary and trace['exit'] == 0 and
+               'timeout' not in trace and len(trace['rank_modules']) == n and
+               metric['ranks'] == n and metric['steps'] == 1 and metric['DOF'] == 17280,
+               (prefix, 'runtime or size'))
+        info = []
+        method(z, prefix, case, profile, info, ordered=True)
+        kernel = info[0]['kernel']
+        exigir(profile == 'Standard' or kernel == 'Sandybridge', (prefix, 'fixed kernel'))
+        if windows:
+            data = record(z, prefix+'Results/numerical-profile.json')
+            exigir(data['profile'] == profile and data['mpi_processes'] == n and
+                   data['observed_kernels'] == [kernel] and data['executable_sha256'].lower() == binary and
+                   data['drm_mass_solves'] == data['drm_ordered_solves'] == 10, (prefix, 'launcher'))
+        else:
+            settings = trace['settings']
+            fixed = ('Sandybridge','balanced','ordered') if profile == 'Reproducible' else (None,)*3
+            keys = ('OPENBLAS_CORETYPE','BESLE_STRESS_RECOVERY','BESLE_DRM_MASS')
+            exigir(tuple(settings.get(k) for k in keys) == fixed, (prefix, 'environment'))
+    saved = record(z, 'bar-standard-vs-fixed.json')
+    data = [vtk(z.read(p+'Results/Results.vtk'), 5760, 'Results.vtk') for p in folders]
+    check = comparar(*data)
+    exigir(saved['files'] == 1 and saved['tokens'] == check['total'] and not saved['structural_errors']
+           and saved['violations'] == check['excesos'] and
+           saved['status'] == ('passed' if check['pasa'] else 'failed'), (case, 'recorded comparison'))
 
 
 def input_files(z, prefix, case, names, inputs):
@@ -105,7 +141,7 @@ def check_series(label, sources, points, steps, out):
     return summary
 
 
-def run(data, out):
+def run(data, out, *, paired=False):
     out.mkdir(parents=True, exist_ok=True)
     with ExitStack() as stack:
         def archive(key):
@@ -118,6 +154,7 @@ def run(data, out):
         suites = {k: {} for k in ('P1A','P1B','P2A','P2B','half-auto','half-fixed')}
         cases = {'groups_50': (1152,50), 'static_shear_supported': (576,1), 'transient_17280': (5760,1)}
         fixed = {k: {} for k in cases}
+        automatic = {}
         pin = None
         for n in (2,4,8):
             for os in 'LW':
@@ -153,7 +190,7 @@ def run(data, out):
                     exigir(report['cases'][case]['status'] == 'passed', (case,label))
                     suites[case][label] = ctrl, case+'/Results/', None
                     if case.startswith('half'):
-                        method(ctrl, case+'/', case, label, methods)
+                        method(ctrl, case+'/', case, label, methods, ordered=paired)
                 input_files(gen, genprefix+'Mesh/General/', 'P3',
                             ['Meshes/DAT/Input_data.dat', 'BCs/BCs_DAT/BCs_1.dat', 'BCs/BCs_DAT/BCs_2.dat'], inputs)
                 for case, names in {
@@ -171,6 +208,9 @@ def run(data, out):
                        (label,'frontal solve'))
                 for case in cases:
                     fixed[case][label] = test, 'controlled/'+case+'/Results/', None
+                if paired:
+                    paired_bar(test, n, win, pr['binary']['sha256'])
+                    automatic[label+'-auto'] = test, 'standard/transient_17280/Results/', None
                 p0[label] = test, ('p0-fixed/' if win else 'balanced-fixed/Results/'), None
                 if n == 2:
                     p0[label+'-auto'] = test, ('p0-standard/' if win else 'standard-auto/Results/'), None
@@ -200,13 +240,13 @@ def run(data, out):
             nml = folder.removesuffix('Results/')+'BESLE.nml'
             if key == 'W2-package':
                 nml = pkg+'runtime-edit/BESLE-used.nml'
-                method(z, pkg+'runtime-edit/', 'P0', key, methods)
+                method(z, pkg+'runtime-edit/', 'P0', key, methods, ordered=paired)
             else:
                 prefix = folder.removesuffix('Results/')
                 names = (['Transient.dat','Material_9.dat'] if key.startswith('W') else
                          ['Mesh/Box/Transient.dat','Material/Data/Isotropic/Material_9.dat'])
                 input_files(z, prefix, 'P0', names, inputs)
-                method(z, prefix, 'P0', key, methods)
+                method(z, prefix, 'P0', key, methods, ordered=paired)
             normalized = re.sub(rb'mpi_processes\s*=\s*\d+', b'mpi_processes = N', normalizar(z.read(nml)))
             exigir(huella(normalized) == inputs['P0'], (key, 'P0 input'))
         if (data/'historico.zip').exists():
@@ -218,6 +258,8 @@ def run(data, out):
             rank = 4 if key == 'static_shear_supported' else 8
             fixed[key][f'L{rank}-standard'] = linux, f'reference/n{rank}/'+key+'/Results/', None
             fixed[key]['W8-package'] = package, pkg+'reference/n8/'+key+'/Results/', None
+            if key == 'transient_17280':
+                fixed[key].update(automatic)
             for label,(z,folder,_) in fixed[key].items():
                 prefix = folder.removesuffix('Results/')
                 nml = normalizar(z.read(prefix+'BESLE.nml'))
@@ -226,14 +268,19 @@ def run(data, out):
                 if key == 'groups_50':
                     input_files(z, prefix, key, ['Groups/BCs_1.dat','Groups/BCs_2.dat'], inputs)
                 if key == 'transient_17280':
-                    method(z, prefix, key, label, methods)
+                    method(z, prefix, key, label, methods, ordered=paired)
         tabla(out/'methods.csv', methods)
         (out/'input_hashes.json').write_text(json.dumps(inputs,indent=2)+'\n')
         all_pairs = []
         for key,sources in suites.items():
             all_pairs.extend(check_series(key, sources, 1440 if key.startswith('half') else 576, 1, out))
         for key,(points,steps) in cases.items():
-            all_pairs.extend(check_series(key, fixed[key], points, steps, out))
+            results = check_series(key, fixed[key], points, steps, out)
+            if paired and key == 'transient_17280':
+                original = [r for r in results if r['reference'] not in automatic and r['candidate'] not in automatic]
+                exigir(len(original) == 28 and len(results) == 91, 'Incomplete cross-profile matrix')
+                tabla(out/'transient_17280_original_pairs.csv', original)
+            all_pairs.extend(results)
         all_pairs.extend(check_series('P0', {**history,**p0}, 1440, 200, out))
         all_pairs.extend(check_series('P3', general, 25920, 50, out))
         tabla(out/'matrix.csv',all_pairs)
@@ -244,6 +291,8 @@ if __name__ == '__main__':
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('data',type=Path)
     parser.add_argument('out',type=Path)
+    parser.add_argument('--paired', action='store_true',
+                        help='Require both bar profiles on each host and ordered mass in every transient.')
     args = parser.parse_args()
-    pairs = run(args.data,args.out)
+    pairs = run(args.data,args.out,paired=args.paired)
     raise SystemExit(int(any(not r['passed'] for r in pairs)))

@@ -1,14 +1,43 @@
 """Offline checks of the reference diagnostics. Requires NumPy."""
 from pathlib import Path
+from fractions import Fraction
 from tempfile import TemporaryDirectory
 import unittest
 from zipfile import ZipFile
 
+import numpy as np
 from check_reference_fields import HERE, rigid_modes
-from profile_matrix import check_series, input_files, method
+from p0_precision import solve, geometry
+from profile_matrix import check_series, input_files, method, paired_bar
 
 
 class ReferenceChecks(unittest.TestCase):
+    def test_exact_local_recovery(self):
+        a = np.array([[0., 3.], [4., 1.]])
+        b = np.array([[1., 3., 0.1], [0., 2., 0.]])
+        result = solve(a, b)
+        self.assertEqual(result[1], [Fraction(1, 3), 1, Fraction.from_float(0.1)/3])
+        self.assertEqual(result[0], [Fraction(-1, 12), Fraction(1, 4), -Fraction.from_float(0.1)/12])
+        with self.assertRaisesRegex(ValueError, 'singular'):
+            solve(np.array([[1., 2.], [3., 6.]]), b)
+
+    def test_region_averaging_never_crosses_interfaces(self):
+        xyz, ids, groups = geometry()
+        self.assertEqual(len(xyz), 1440)
+        self.assertEqual(len(groups), 260)
+        self.assertLess(len(np.unique(xyz, axis=0)), len(groups))
+        for i, rows in enumerate(groups):
+            self.assertTrue(np.all(ids[rows] == i))
+            self.assertTrue(np.all(xyz[rows] == xyz[rows[0]]))
+            self.assertEqual(len(set(rows//144)), 1)
+
+    def test_reject_unpaired_inputs(self):
+        with TemporaryDirectory() as temp, ZipFile(Path(temp)/"bad.zip", "w") as z:
+            for mode in ("controlled", "standard"):
+                z.writestr(mode+"/transient_17280/BESLE.nml", mode)
+            with self.assertRaisesRegex(ValueError, 'changed input'):
+                paired_bar(z, 2, False, "unused")
+
     def test_shear_constraint_ranks(self):
         for key, rank, z in (("static_shear", 5, True), ("static_shear_supported", 6, False)):
             text = (HERE / "reference" / (key + ".nml")).read_text()
@@ -36,7 +65,12 @@ class ReferenceChecks(unittest.TestCase):
                 z.writestr(prefix + "BESLE.log", invalid)
                 with self.assertRaises(ValueError):
                     method(z, prefix, "P0", "bad", methods)
+            z.writestr("transpose/BESLE.log", log.replace("ordered", "transpose"))
+            with self.assertRaises(ValueError):
+                method(z, "transpose/", "P0", "old", methods, ordered=True)
             self.assertEqual(len(methods), 2)
+            method(z, "transpose/", "P0", "old", methods)
+            self.assertEqual(methods[-1]["mass"], "transpose")
 
     def test_changed_input_or_incomplete_series(self):
         with TemporaryDirectory() as temp, ZipFile(Path(temp) / "short.zip", "w") as z:

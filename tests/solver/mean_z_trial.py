@@ -26,6 +26,42 @@ REJECT = {"supported": "Z displacement already prescribed",
 MATERIAL = "Material/Data/Isotropic/Material_7.dat"
 
 
+def write_cube(path, points, cells, normals):
+    with path.open("w") as f:
+        print(1, file=f)
+        for block in (points, cells, normals):
+            print(len(block), 3, file=f)
+            for row in block:
+                print(*row, file=f)
+        print("1 1", len(cells), "end", sep="\n", file=f)
+
+
+def reverse_winding(path):
+    """Reverse each local triangle, preserving vertices and prescribed normals."""
+    points, cells, normals = cube(path)
+    write_cube(path, points, [(b, a, c) for a, b, c in cells], normals)
+
+
+def mirror_z(path):
+    """Control only. Reflect the lower half, keeping the original 98 vertices."""
+    points, cells, normals = cube(path)
+    lookup = {p: i for i, p in enumerate(points, 1)}
+    reflected = {i: lookup[x, y, 1-z] for (x, y, z), i in lookup.items()}
+    rows = []
+    for cell, normal in zip(cells, normals):
+        if all(points[i-1][2] <= .5 for i in cell):
+            rows.append((cell, normal))
+            rows.append((tuple(reflected[i] for i in cell), (*normal[:2], -normal[2])))
+    if len(rows) != 192 or len({tuple(sorted(c)) for c, _ in rows}) != 192:
+        raise ValueError("expected 96 distinct reflected pairs")
+    order = list(dict.fromkeys(normals))
+    rows.sort(key=lambda pair: order.index(pair[1]))
+    faces, directions = zip(*rows)
+    if list(directions) != normals:
+        raise ValueError("changed face assignment")
+    write_cube(path, points, faces, directions)
+
+
 def refined(path):
     """Split every original triangle into four using shared edge midpoints."""
     points, cells, normals = cube(path)
@@ -43,13 +79,7 @@ def refined(path):
         directions.extend([v]*4)
     if (len(points), len(midpoints), len(faces), len(directions)) != (386, 288, 768, 768):
         raise ValueError("unexpected cube topology")
-    with path.open("w") as f:
-        print(1, file=f)
-        for block in (points, faces, directions):
-            print(len(block), 3, file=f)
-            for row in block:
-                print(*row, file=f)
-        print("1 1", len(faces), "end", sep="\n", file=f)
+    write_cube(path, points, faces, directions)
 
 
 def change(text, label):
@@ -98,6 +128,12 @@ def run():
         inputs(folder, case, rank)
         if label == "refined":
             refined(folder/"Mesh/Custom/Model.dat")
+        if label == "fine_shear":
+            refined(folder/"Mesh/Tests/cube.dat")
+        if label == "mirror":
+            mirror_z(folder/"Mesh/Tests/cube.dat")
+        if label in ("reverse_shear", "reverse_P2"):
+            reverse_winding(folder/("Mesh/Tests/cube.dat" if case == FREE else "Mesh/Custom/Model.dat"))
         cfg = folder/"BESLE.nml"
         text = change(cfg.read_text(), label)
         if text != cfg.read_text():
@@ -130,7 +166,7 @@ def run():
             raise ValueError("incomplete run "+tag)
         if label not in ("negative", "half", "refined"):
             row["metrics"] = metrics(case, folder, rank, False)
-        if label == "mean" and abs(row["metrics"]["mean_uz_m"]) > 1e-5:
+        if label in ("mean", "fine_shear", "mirror", "reverse_shear") and abs(row["metrics"]["mean_uz_m"]) > 1e-5:
             raise ValueError("unresolved translation")
         write(out/"runs.json", report)
 
@@ -151,6 +187,12 @@ def run():
                  "inverted", "cavity_tension", "multireg_tension", "transient3"):
         launch(case, case, datum=None)
     launch("refined", "P2A", datum=None)
+
+    # Sensitivity studies run last and never replace any original fixture.
+    launch("reverse_P2", "P2A", datum=None)
+    launch("reverse_shear")
+    launch("mirror")
+    launch("fine_shear")
 
 
 if __name__ == "__main__":

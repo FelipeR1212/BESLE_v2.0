@@ -62,8 +62,9 @@ def collect(app, create, output):
         record = inventory(home/"BESLE.exe", True)
         record.update(launcher=identity(home/"run-besle.ps1"))
         (output / (version+"-host.json")).write_text(json.dumps(record, indent=2), encoding="utf8")
-    for n in (2, 4, 8):
-        for version, case in (("old","control"), ("new","control"), ("new","P2A"), ("new","P2B")):
+    failed = []
+    for n in (8, 2, 4):
+        for version, case in (("new","control"), ("new","P2A"), ("new","P2B"), ("old","control")):
             label = f"p2-{version}-{case}-{n}"
             target = output / label
             target.mkdir()
@@ -86,10 +87,17 @@ def collect(app, create, output):
                         shutil.copyfile(folder/name, target/name)
                 if (folder/"Results").is_dir():
                     shutil.copytree(folder/"Results", target/"Results")
-            if p.returncode or "Run completed successfully." not in (target/"console.log").read_text(errors="replace"):
-                raise ValueError(f"{label}: command failed ({p.returncode})")
             raw = (target/"BESLE.log").read_bytes()
             log = raw.decode("utf-16" if raw.startswith(b"\xff\xfe") else "utf-8", errors="replace")
+            problems = re.findall(r"INFOG\(1\)\s*=\s*(-\d+)", log)
+            if p.returncode or problems or "Run completed successfully." not in (target/"console.log").read_text(errors="replace"):
+                failed.append(label)
+                report[label] = dict(exit=p.returncode, nml=identity(nml), status="failed",
+                                     infog1=sorted(set(problems)), executable=identity(app[version]/"BESLE.exe"),
+                                     vtk=[identity(f) for f in (target/"Results").glob("*.vtk")])
+                print("::error::", label, report[label], flush=True)
+                (output/"faces.json").write_text(json.dumps(report, indent=2, allow_nan=False), encoding="utf8")
+                continue
             if (nml.read_bytes() != (target/"BESLE-used.nml").read_bytes()
                 or re.findall(r"Active MPI processes:\s*(\d+)", log) != [str(n)]
                 or re.findall(r"STEP :\s*(\d+)", log) != ["1"] or "TOTAL PROCESSING TIME" not in log
@@ -105,3 +113,4 @@ def collect(app, create, output):
             print(label, "samples", face["samples"], "mean", face["sampled_mean_m"],
                   "maximum", face["max_m"], "area", face["area_mean_m"], flush=True)
             (output/"faces.json").write_text(json.dumps(report, indent=2, allow_nan=False), encoding="utf8")
+    return failed

@@ -185,10 +185,13 @@ for name in ("BESLE.nml", "Mesh/Box/Transient.dat", "Material/Data/Isotropic/Mat
 simulate(copy, 3)
 check(files(work["old"]) == original, "Original project modified during migration")
 record("migration preserved source")
-collect(app, create, evidence)
+failed = collect(app, create, evidence)
 uninstall(remove)
 record("survivor " + keep, state=inspect(keep, True))
 simulate(work[keep], 4)
 uninstall(keep)
-report["passed"] = True
+report["p2_failures"] = failed
+report["coexistence_passed"] = True
+report["passed"] = not failed
 record("finished", states=[inspect(k, False) for k in version], mpi=sha(mpi))
+check(not failed, f"P2 failures: {failed}")

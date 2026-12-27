@@ -49,6 +49,10 @@ jobs:
           if ($s.status -ne 'server_test_passed' -or $s.windows11_native_x64 -or $s.desktop_verified) {
             throw "Rehearsal is not desktop evidence."
           }
+          if ($s.normal.steps -ne 200 -or $s.original.load_pa -ne 1e8 -or $s.mitad.load_pa -ne 5e7 -or
+              $s.normal.load_pa -ne 5e7 -or $s.p0_archive_checked -ne $false) {
+            throw "Rehearsal load and scope checks failed."
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

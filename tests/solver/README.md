@@ -492,3 +492,66 @@ decomposed into 200000 MPa times the change in tensor strain and the
 change in constitutive residual. Both terms use the original stress
 threshold in the diagnostics. Terms can reinforce or cancel. The counts
 of terms exceeding the threshold need not add up to the observed failures.
+
+### P0 local stress replay
+
+The following two diagnostics read saved ZIPs with Python 3.12 and NumPy.
+They never run a solver or change the acceptance reference. The recorders
+only run on disposable checkouts in the validation branch. The replay tools
+verify the original artifact digests. Keep the ZIPs unopened in this layout.
+
+- Place the two `*-local-{linux,windows}.zip` archives from
+  [run 52136842458](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52136842458)
+  and both `*-stress-series-{a,b}.zip` archives from
+  [run 52137681553](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52137681553)
+  directly in `data/`. Prefix each name with its numeric artifact ID and a dash.
+- Put the unmodified f338c96 artifact 17153032615 in `data/first/baseline.zip`
+  and the f435722 artifact 17961284940 in
+  `data/final/17961284940-besle-2.1.1-windows-x64.zip` for the series audit.
+- Use a new output directory for each command.
+
+```sh
+python3 tests/solver/p0_inverse_check.py data step
+python3 tests/solver/p0_series_check.py data series-a a
+python3 tests/solver/p0_series_check.py data series-b b
+```
+
+Each command writes a final `summary.json` on completion. Status 1 with
+that file means at least one comparison failed. This is expected for the
+pinned data. A traceback or missing summary invalidates the replay.
+
+The one-step test uses strict arithmetic with the pre-extension revision
+3342582. The fourth case, auto-full, supplements the three migration cases.
+Two sources, matched algorithms and the two independent mass/recovery
+choices are compared on each host. The probe pairs test whether capturing
+the inverse and the solution changed the VTK. The historical Linux program
+does not link libgomp, which is excluded from the library equality check.
+The exact inverse application uses the computed inverse, so it separates
+its construction error from rounding in the matrix product. It cannot
+attribute that construction error to one LAPACK call.
+
+The series test uses the earlier fast build f338c96 and the Standard solver
+from f435722, each with and without recording. The archived installer results
+are separate endpoints. For the pinned run, the workflow and probe verified
+the historical checkout before the probe reused the history key for binary
+metadata. The recorder now keeps the revision under history_commit.
+See `full_steps.csv` for numerical agreement and byte identity over 200 steps.
+
+Both tests solve the recorded 15 by 15 systems with rational elimination,
+check all residuals and independently reconstruct the six stresses from
+the tangent equations and normal traction. The second derivation requires
+the P0 material with E = 200 GPa and zero Poisson ratio. Rational arithmetic
+extends through interpolation and averaging within each region. This checks
+local recovery for the recorded inputs. The global simulation and material
+model are outside that accuracy claim.
+
+For steps 1, 13, 78, 79 and 172, `endpoints.csv` compares both archived
+endpoints to each reconstructed field using the same archived stress
+radii. Missing and extra violations are counted by row and component.
+In `sites.csv`, the strain and residual terms use only the two archived
+VTKs. They sum to the observed difference. The separate ten-term path
+starts at the old archive and ends at the installed result. It includes
+both rebuilds, recorder effects and the change of local equations. Terms
+can cancel. The original local systems were never recorded. A residual
+or a discrepancy in a rebuilt inverse alone cannot identify the cause
+of every archived mismatch. Retain multiplicities in the count column.

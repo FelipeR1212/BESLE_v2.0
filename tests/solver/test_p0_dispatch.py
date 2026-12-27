@@ -18,11 +18,15 @@ def trace(settings):
 
 
 class DispatchTests(TestCase):
-    def test_only_observed_wide_hosts(self):
+    def test_only_supported_hosts(self):
         self.assertFalse(kernels("unknown"))
         self.assertFalse(kernels("Sandybridge"))
         self.assertEqual(kernels("Cooperlake"), kernels("SkylakeX"))
         self.assertNotIn("Cooperlake", kernels("SkylakeX"))
+
+    def test_zen_never_requests_a_wide_kernel(self):
+        for native in ("Zen", "Haswell"):
+            self.assertEqual(kernels(native), (native, "Sandybridge"))
 
     def test_reject_hidden_changes(self):
         old = trace({"OMP_NUM_THREADS":"1"})
@@ -41,6 +45,11 @@ class DispatchTests(TestCase):
                 validate(old, new, "SkylakeX", text)
 
     def test_complete_matrix_and_restored_environment(self):
+        for native_core in ("Cooperlake", "SkylakeX", "Zen", "Haswell"):
+            with self.subTest(native_core=native_core):
+                self.check_matrix(native_core)
+
+    def check_matrix(self, native_core):
         with TemporaryDirectory() as tmp:
             out = Path(tmp)
             settings = {"OMP_NUM_THREADS": "1"}
@@ -57,7 +66,7 @@ class DispatchTests(TestCase):
                 write(out/key/"runtime.json", runtime)
 
             def launch(key, exe, n, name, option, timeout, transient):
-                self.assertTrue(transient and n == 2 and name in kernels("Cooperlake"))
+                self.assertTrue(transient and n == 2 and name in kernels(native_core))
                 self.assertEqual(exe.parent.parent.name, BUILDS[key.split("/")[-1]])
                 files(key, trace(dict(env, OPENBLAS_CORETYPE=name)))
                 (out/key/"BESLE.log").write_text(("Core: "+name+"\n")*2)
@@ -70,7 +79,8 @@ class DispatchTests(TestCase):
                 files(case, trace(native))
             fake = types.SimpleNamespace(ENV=env, launch=launch, out=out, write=write)
             with patch.dict(sys.modules, phase4=fake):
-                run({"past-fast": {"kernels": ["Cooperlake"]}})
+                run({"past-fast": {"kernels": [native_core]}})
             saved = json.loads((out/"dispatch/report.json").read_text())
             self.assertEqual(len(saved["runs"]), 6)
+            self.assertEqual(tuple(saved["requested"]), kernels(native_core))
             self.assertEqual(env, settings)

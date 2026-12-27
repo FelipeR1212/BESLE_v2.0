@@ -14,12 +14,14 @@ INPUTS = ("BESLE.nml", "Mesh/Box/Transient.dat", "Material/Data/Isotropic/Materi
 
 
 def kernels(native):
-    # The Windows CI hosts already run a 512-bit kernel. Never select
-    # Cooperlake on a host that only selected SkylakeX. An explicit
-    # SkylakeX setting on SkylakeX is a repeatability control.
-    if native not in ("Cooperlake", "SkylakeX"):
-        return ()
-    return ("SkylakeX", "Sandybridge")
+    # Restrict the wide control to hosts that already selected a wide
+    # kernel. On Zen, request Zen again as an explicit repeat. Both
+    # families also use the same lower-width control on these x64 hosts.
+    if native in ("Cooperlake", "SkylakeX"):
+        return ("SkylakeX", "Sandybridge")
+    if native in ("Zen", "Haswell"):
+        return (native, "Sandybridge")
+    return ()
 
 
 def modules(runtime):
@@ -53,7 +55,7 @@ def run(native_report):
     report = dict(native=native, requested=requested, runs={})
     write(folder/"report.json", report)
     if not requested:
-        print("No matched wide-kernel experiment for this host:", native, flush=True)
+        print("No paired dispatch experiment for this host:", native, flush=True)
         return
 
     def record(path):

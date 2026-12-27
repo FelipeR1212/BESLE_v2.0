@@ -454,3 +454,41 @@ establish that either result is correct or that the relative L2 test passes.
 Exit status 1 indicates that the original P2 mean or at least one directional
 P0 step failed, even if every reported interval overlaps. Invalid inputs
 raise an error. The test suite runs with `python3 -m unittest discover -s tests/solver`.
+
+### P0 source, arithmetic and OpenBLAS controls
+
+The Windows history job keeps eight native runs per machine in its original
+report. Separate results under `dispatch/` keep the binary, inputs, two MPI
+processes, library hashes and numerical threads constant within each pair.
+The earlier source with fast arithmetic, the current diagnostic build with
+the legacy methods and the current standard build each run for 200 steps.
+Controls on Cooperlake and SkylakeX hosts request SkylakeX and Sandybridge.
+On a Zen or Haswell host, the first request repeats its native kernel.
+A repeat checks reproducibility but does not count as changing the kernel.
+For other automatic selections the report records the missing pair.
+
+To replay from the repository root with Python 3.12 and NumPy, supply an
+empty output path and a data directory containing these unchanged ZIPs.
+
+- The f338c96 Windows installer artifact 17153032615 renamed to `baseline.zip`.
+- One `*-besle-2.1.1-windows-x64.zip` installer artifact with both
+  `*-p0-history-a.zip` and `*-p0-history-b.zip` from its commit.
+- Optionally an earlier installer artifact named `previous.zip`.
+
+```sh
+python3 tests/solver/p0_dispatch_check.py data results
+```
+
+Use `--native-only` to examine the original eight cases in pre-dispatch
+evidence. The output includes the original per-row counts, a separate
+location list grouped by step, region-local vertex and component, the
+matched source comparisons and the installer comparison. The exit status
+is 1 on any disagreement, or if a requested fixed comparison is missing.
+The archive-to-installer row uses the original gate tolerances. A historical
+match by a diagnostic build cannot approve the installed product.
+
+For the supplied zero-Poisson material only, the stress change can be
+decomposed into 200000 MPa times the change in tensor strain and the
+change in constitutive residual. Both terms use the original stress
+threshold in the diagnostics. Terms can reinforce or cancel. The counts
+of terms exceeding the threshold need not add up to the observed failures.

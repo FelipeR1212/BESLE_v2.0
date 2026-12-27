@@ -246,6 +246,44 @@ Consulte los casos de [tracción uniaxial](../tests/solver/config/P1A.nml) y
 `Model.dat` en `Mesh/Custom/` e `Iso_nu03.dat` en `Material/Data/Isotropic/`.
 Los dos archivos se incluyen en [config](../tests/solver/config).
 
+### Cortante con traslación libre en Z
+
+En el ensayo de cortante original, las condiciones de frontera permiten
+desplazar todo el sólido en Z sin deformarlo. Para poder comparar soluciones,
+BESLE fija en cero la media de los desplazamientos en Z de los puntos de
+colocación antes de recuperar las tensiones. Esta referencia deja libre
+cada punto y no impone un apoyo físico. La media de las filas del VTK puede
+diferir levemente por la interpolación de los vértices.
+
+El modo automático usa las condiciones efectivas de los elementos. Requiere
+una región, un incremento estático lineal, condiciones por caras, tracción
+nula en Z y los otros cinco movimientos rígidos restringidos. Si hay un
+desplazamiento prescrito en Z, el cálculo conserva ese apoyo y sigue la
+ruta habitual. Los transitorios, los modelos con grupos o varias regiones,
+las grietas, la falla, las restricciones puntuales y las fuerzas de cuerpo
+quedan fuera del modo automático.
+
+En este cálculo de una región, si Z queda libre y hay tracción vertical
+o algún otro movimiento rígido libre, revise las condiciones de frontera.
+BESLE detiene el cálculo y registra `BESLE DATUM ERROR`. También comprueba
+que la matriz admita la traslación y rechaza una corrección relativa del
+vector de carga discreto superior a `1e-5`. Este límite es adimensional.
+
+El registro `BESLE.log` muestra `Static datum: mean-z (auto)`, la fracción
+proyectada y los residuos relativos frente al vector original y al proyectado.
+La proyección elimina solo la componente incompatible con la matriz discreta.
+Conserve los dos residuos. La coordenada absoluta en Z depende de la referencia.
+En esta ruta se invierte la normal deformada completa si el orden de los
+vértices se opone a la normal de la cara. Las demás simulaciones mantienen
+el tratamiento anterior de las normales mientras se comprueba su migración.
+
+Para diagnósticos con el motor directo, la variable de entorno
+`BESLE_STATIC_DATUM` admite `auto` (predeterminado), `mean-z` (exige que
+el caso sea admisible) y `legacy` (reproduce la resolución anterior).
+El control histórico puede tener una traslación arbitraria. Para volver al
+modo automático, elimine la variable del entorno antes de la siguiente
+ejecución. Se conserva el formato de `BESLE.nml`.
+
 ### Grupos y materiales por región
 
 Si `bc_groups` es positivo, las condiciones de los archivos de grupo tienen

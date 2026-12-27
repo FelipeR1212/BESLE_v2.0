@@ -128,6 +128,7 @@ PROGRAM Main
 
     END IF
 
+    CALL select_static_datum(me)
     CALL select_front(use_front,me)
 
     !5. Compute matrices [H] and [G]

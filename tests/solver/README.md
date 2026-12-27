@@ -49,10 +49,11 @@ MUMPS workspace sizing uses the application default. Cavity and inverted
 mesh files preserve all numerical values with whitespace and trailing
 decimal zeros removed.
 
-The original shear case leaves translation in Z free. Its mean shear
-stress and strain can be checked, but its absolute displacements are
-unreliable. The separate `static_shear_supported` changes only the Z-min
-normal restraint. The cavity reference of 1.82 refers to the coarse
+The original shear case leaves translation in Z free. New runs use the
+automatic mean-Z datum and verify its diagnostics as well as the original
+mean displacement, shear stress and strain limits. Its absolute Z position
+depends on that convention. The separate `static_shear_supported` changes
+only the Z-min normal restraint and must not invoke the datum. The cavity reference of 1.82 refers to the coarse
 mesh. The continuum stress concentration factor is about 2.045.
 
 The eight-rank transient bar has 10 connected regions, 1,920 triangles
@@ -341,3 +342,64 @@ values on the loaded triangles, the 144 VTK samples including adjacent
 faces, and the area average after merging shared vertices. Both commands
 exit successfully on complete replay of the evidence. Check the recorded
 gate in the reconciliation output for acceptance.
+
+## Free-Z shear integration and recovery checks
+
+Build the solver and probe as in [mean-z.yml](../../.github/workflows/mean-z.yml).
+Run `python tests/solver/mean_z_trial.py` from the repository root in a fresh
+checkout. The unchanged shear input must select the datum by default on
+2, 4 and 8 MPI ranks. The supported controls must retain the original solver.
+At four ranks, test explicit `auto`, forced `mean-z`, diagnostic `legacy`,
+changed load, winding, mirrored and refined meshes, and rejected combinations.
+Run the normal regression with no environment override on the installed
+program. Check the mean on the VTK rows independently of the solver's
+collocation average. Archived acceptance reports keep their original status.
+
+The datum requires one static increment, one region, free and unloaded Z
+and five restrained rigid modes. A transposed solve identifies the component
+outside the range of the matrix. Check the projection and the residuals
+against both the original and projected right-hand sides. The 1e-5 limit
+on the relative correction is dimensionless. The separate 1e-5 m gate on
+mean Z displacement still applies to the unmodified VTK output.
+
+Whole-vector normal reversal is enabled for mean-Z recovery. For comparison,
+the archived c6cfa07 experiments used that reversal in every model. Their
+P0, P2 and P3 stresses are separate from the historical recovery path.
+Use the archived commits for exact replay of those experiments.
+
+To repeat the longer tests, use a push matching the validation workflow
+paths with `[recovery]` in its message. The P0 jobs run 200 steps on two
+ranks under both mass options. P3 runs 50 loads on eight ranks with frontal
+LU and verifies their residuals. `[p3]` selects just the General test.
+Use `[linux-only]` together with `[p3]` to repeat that job on hosted Linux.
+These builds do not exercise the installer.
+
+### Independent verification
+
+Use Python 3.12 with NumPy and SymPy. The following commands take unmodified
+Actions archives, leaving the original 109 acceptance decisions untouched.
+
+```sh
+python tests/solver/p2_bounds.py > bounds.json
+python tests/solver/p2_bounds.py --verify bounds.json
+python tests/solver/mean_z_audit.py data shear-data audit-new
+python tests/solver/normal_series.py data BESLE_Punto20_a2e9bb2.zip BESLE_Punto20_P0_a2e9bb2.zip series-new
+```
+
+Use unique artifact IDs as filename prefixes in `data`. Include the Linux and
+Windows archives from the [datum](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/51999255273),
+[corrected normals](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/51999981471)
+and [mesh](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52028332606)
+runs. In `shear-data` place both [four-rank captures](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/51996866740).
+The P0 and P3 comparison reads both P0 archives and the Windows P3 archive
+from [the paired jobs](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52027042278)
+and the [Linux P3 retry](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52027543141).
+The source tree under `BESLE_ROOT` is the same in the corrected-normal,
+mesh and P0/P3 runs. Check per-step tables for differences with older builds.
+
+The P2 certificate is independent of both solvers. It uses exact rational
+trial fields to bound the area mean on the undeformed loaded face of the
+linear elastic clamped cube. Verification checks equilibrium, tractions, the
+clamp, virtual work, elastic energies and the endpoints without refitting.
+These bounds do not apply to the mean over VTK rows or to the peak. The
+historical sample check and H8 area check remain separate.

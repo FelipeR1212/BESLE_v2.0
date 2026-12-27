@@ -65,6 +65,8 @@ MODULE Global_variables
 	REAL(8) :: scale_results=1;
 	!==================================================================!
     ! Static analysis
+    ! Selected once from the effective boundary conditions by rank zero.
+    LOGICAL :: mean_z_active = .FALSE.
     INTEGER :: Quasi_static=0
     INTEGER :: Static_steps=0 ! Number of load increments
 

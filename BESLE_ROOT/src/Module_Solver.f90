@@ -10,6 +10,7 @@
       ! 512 MiB at most for REAL(8), below the MS-MPI message size limit.
       USE BESLE_MPI, ONLY: chunk_entries
       PRIVATE :: chunk_entries
+      PRIVATE :: choose_z_datum, datum_error, check_z_constraints, prepare_z_column, project_z_rhs, finish_z_solution
 
       CONTAINS
 
@@ -31,6 +32,194 @@
           dense_size<=33554432_8 .AND. nzA>=(dense_size+7_8)/8_8
       END FUNCTION shared_transient_block
 
+!     Translation datum for a linear single-region problem with only translation
+!     in Z free. No face is supported and no physical load is added. This
+!     path reports the component of the discrete RHS outside the range of A.
+      SUBROUTINE datum_error(message)
+      USE, INTRINSIC :: iso_fortran_env, ONLY: output_unit
+      USE mpi
+      IMPLICIT NONE
+      CHARACTER(*), INTENT(IN) :: message
+      INTEGER :: ierr
+      WRITE(*,'(A)') ' BESLE DATUM ERROR: '//message
+      FLUSH(output_unit)
+      CALL MPI_ABORT(MPI_COMM_WORLD,1,ierr)
+      ERROR STOP 1
+      END SUBROUTINE datum_error
+
+!     Decide once, before either solver is entered. Only rank zero owns
+!     the effective element boundary data. Never select by mesh filename.
+      SUBROUTINE select_static_datum(me)
+      USE mpi
+      IMPLICIT NONE
+      INTEGER, INTENT(IN) :: me
+      INTEGER :: ierr
+      IF (me==0) CALL choose_z_datum()
+      CALL MPI_BCAST(mean_z_active,1,MPI_LOGICAL,0,MPI_COMM_WORLD,ierr)
+      END SUBROUTINE select_static_datum
+
+      SUBROUTINE choose_z_datum()
+      IMPLICIT NONE
+      CHARACTER(32) :: choice
+      INTEGER :: status
+      LOGICAL :: requested
+
+      mean_z_active=.FALSE.
+      CALL GET_ENVIRONMENT_VARIABLE('BESLE_STATIC_DATUM',choice,STATUS=status)
+      IF (status==1 .OR. (status==0 .AND. choice=='')) choice='auto'
+      IF (status<0 .OR. status>1) CALL datum_error('invalid option')
+      SELECT CASE (choice)
+      CASE ('legacy')
+        WRITE(*,'(A)') ' WARNING: legacy static solve requested. No rigid translation is removed.'
+        RETURN
+      CASE ('auto','mean-z')
+        requested=choice=='mean-z'
+      CASE DEFAULT
+        CALL datum_error('invalid option')
+      END SELECT
+
+      IF (nreg/=1 .OR. Transient/=0 .OR. Quasi_static/=1 .OR. &
+          BC_groups/=0 .OR. Bodyforces/=0 .OR. Failure/=0 .OR. Crack/=0 .OR. ANY(Config_BC/=0)) THEN
+        IF (requested) CALL datum_error('requires one static increment, one region and face data')
+        RETURN
+      END IF
+      IF (Static_steps/=1) THEN
+        IF (requested) CALL datum_error('requires a single solve')
+        RETURN
+      END IF
+      IF (.NOT.ALLOCATED(BC_elem)) CALL datum_error('missing boundary conditions')
+      IF (SIZE(BC_elem,2)/=19) CALL datum_error('unsupported mesh')
+      IF (ANY(BC_elem(:,6:18:6)/=1.d0)) THEN
+        IF (requested) CALL datum_error('Z displacement already prescribed')
+        RETURN
+      END IF
+      ! With no Z support, never erase prescribed vertical loads or
+      ! conceal an incompatible problem behind a projected solution.
+      IF (ANY(BC_elem(:,7:19:6)/=0.d0)) CALL datum_error('nonzero Z traction')
+      mean_z_active=.TRUE.
+      WRITE(*,'(A)') ' Static datum: mean-z ('//TRIM(choice)//')'
+      END SUBROUTINE choose_z_datum
+
+      SUBROUTINE check_z_constraints()
+      USE, INTRINSIC :: ieee_arithmetic, ONLY: ieee_is_finite
+      IMPLICIT NONE
+      REAL(8), ALLOCATABLE :: modes(:,:), work(:)
+      REAL(8) :: low(3), high(3), center(3), span, pos(3), values(5), dummy(1)
+      INTEGER :: node, el, col, m, ierr
+
+      IF (.NOT.ALLOCATED(PHY_NODES_global)) CALL datum_error('missing geometry')
+      IF (N_total<9 .OR. SIZE(BC_elem,1,kind=8)*9/=N_total .OR. &
+          SIZE(PHY_NODES_global,1)/=N_total/3) CALL datum_error('unsupported mesh')
+      ! Rigid modes [Tx,Ty,Rx,Ry,Rz], restricted to prescribed components.
+      ! Centering and scaling make the rank test independent of length units.
+      low=MINVAL(PHY_NODES_global(:,2:4),DIM=1)
+      high=MAXVAL(PHY_NODES_global(:,2:4),DIM=1)
+      center=(low+high)/2.d0
+      span=MAXVAL(high-low)
+      IF (.NOT.ieee_is_finite(span) .OR. span<=0.d0) CALL datum_error('degenerate mesh')
+      m=2*(N_total/3)
+      ALLOCATE(modes(m,5),work(m+320))
+      modes=0.d0
+      DO node=1,N_total/3
+        el=(node-1)/3+1
+        col=2+6*MOD(node-1,3)
+        pos=(PHY_NODES_global(node,2:4)-center)/span
+        IF (BC_elem(el,col)==0.d0) modes(2*node-1,:)=[1.d0,0.d0,0.d0,pos(3),-pos(2)]
+        IF (BC_elem(el,col+2)==0.d0) modes(2*node,:)=[0.d0,1.d0,-pos(3),0.d0,pos(1)]
+      END DO
+      CALL DGESVD('N','N',m,5,modes,m,values,dummy,1,dummy,1,work,SIZE(work),ierr)
+      IF (ierr/=0) CALL datum_error('constraint rank unavailable')
+      IF (.NOT.ALL(ieee_is_finite(values)) .OR. values(5)<=m*EPSILON(1.d0)*values(1)) &
+        CALL datum_error('additional free rigid mode')
+      END SUBROUTINE check_z_constraints
+
+      SUBROUTINE prepare_z_column(saved)
+      USE, INTRINSIC :: ieee_arithmetic, ONLY: ieee_is_finite
+      IMPLICIT NONE
+      REAL(8), ALLOCATABLE, INTENT(OUT) :: saved(:)
+      REAL(8), ALLOCATABLE :: rigid(:)
+      INTEGER :: k, row, col
+      INTEGER(8) :: entry
+
+      CALL check_z_constraints()
+      ! B equals A with one Z column replaced by its diagonal only. Keep
+      ! this column to check the original equations after the two solves.
+      ALLOCATE(saved(N_total),rigid(N_total))
+      saved=0.d0
+      rigid=0.d0
+      DO k=1,SIZE(scounts_A)
+        DO entry=1,scounts_A(k)
+          col=S_E(k)%col_A(entry)
+          IF (MOD(col,3)/=0) CYCLE
+          row=S_E(k)%row_A(entry)
+          rigid(row)=rigid(row)+S_E(k)%At(entry)
+          IF (col==3) THEN
+            saved(row)=S_E(k)%At(entry)
+            IF (row/=3) S_E(k)%At(entry)=0.d0
+          END IF
+        END DO
+      END DO
+      IF (.NOT.ALL(ieee_is_finite(rigid)) .OR. .NOT.ALL(ieee_is_finite(saved)) .OR. &
+          ABS(saved(3))<=TINY(1.d0)) &
+        CALL datum_error('invalid translation column')
+      IF (MAXVAL(ABS(rigid))>64.d0*EPSILON(1.d0)*N_total*ABS(saved(3))) &
+        CALL datum_error('translation is not a null mode')
+      END SUBROUTINE prepare_z_column
+
+      SUBROUTINE project_z_rhs(rhs,removed)
+      USE, INTRINSIC :: ieee_arithmetic, ONLY: ieee_is_finite
+      IMPLICIT NONE
+      REAL(8), INTENT(INOUT) :: rhs(:)
+      REAL(8), ALLOCATABLE, INTENT(OUT) :: removed(:)
+      REAL(8) :: length, defect
+
+      ! B^T q = e_3 makes q orthogonal to all columns retained in B.
+      ! The missing column is dependent because A annihilates rigid Z.
+      IF (.NOT.ALL(ieee_is_finite(b(:,1)))) CALL datum_error('invalid loading')
+      length=NORM2(rhs)
+      IF (.NOT.ieee_is_finite(length) .OR. length<=TINY(1.d0)) CALL datum_error('invalid left null mode')
+      rhs=rhs/length
+      removed=rhs*DOT_PRODUCT(rhs,b(:,1))
+      defect=NORM2(removed)/MAX(NORM2(b(:,1)),TINY(1.d0))
+      WRITE(*,'(A,ES24.16)') ' Mean-Z relative RHS projection: ',defect
+      ! Bound the discrete load correction independently of VTK acceptance.
+      IF (.NOT.ieee_is_finite(defect) .OR. defect>1.d-5) CALL datum_error('incompatible discrete loading')
+      rhs=b(:,1)-removed
+      END SUBROUTINE project_z_rhs
+
+      SUBROUTINE finish_z_solution(x,saved,removed)
+      USE, INTRINSIC :: ieee_arithmetic, ONLY: ieee_is_finite
+      IMPLICIT NONE
+      REAL(8), INTENT(INOUT) :: x(:)
+      REAL(8), INTENT(IN) :: saved(:),removed(:)
+      REAL(8), ALLOCATABLE :: residual(:)
+      REAL(8) :: relative,scale,original
+      INTEGER :: k,row,col
+      INTEGER(8) :: entry
+
+      ! The replaced unknown is auxiliary. Set it to zero, then choose
+      ! mean collocation Z = 0 before recovering tractions and tensors.
+      x(3)=0.d0
+      x(3::3)=x(3::3)-SUM(x(3::3))/SIZE(x(3::3))
+      residual=saved*x(3)-b(:,1)
+      DO k=1,SIZE(scounts_A)
+        DO entry=1,scounts_A(k)
+          col=S_E(k)%col_A(entry)
+          IF (col==3) CYCLE
+          row=S_E(k)%row_A(entry)
+          residual(row)=residual(row)+S_E(k)%At(entry)*x(col)
+        END DO
+      END DO
+      scale=MAX(NORM2(b(:,1)),TINY(1.d0))
+      relative=NORM2(residual+removed)/scale
+      original=NORM2(residual)/scale
+      WRITE(*,'(A,ES24.16)') ' Mean-Z residual against original RHS: ',original
+      WRITE(*,'(A,ES24.16)') ' Mean-Z residual against projected RHS: ',relative
+      IF (.NOT.ALL(ieee_is_finite(x)) .OR. .NOT.ieee_is_finite(relative) .OR. &
+          .NOT.ieee_is_finite(original) .OR. relative>SQRT(EPSILON(1.d0))) CALL datum_error('projected system residual')
+      WRITE(*,'(A)') ' WARNING: mean-Z datum set before recovery. Absolute Z depends on this choice.'
+      END SUBROUTINE finish_z_solution
+
       SUBROUTINE Solver_MUMPS(me,nt,time,reuse,keep)
 
       USE mpi
@@ -38,7 +227,8 @@
       INCLUDE 'dmumps_struc.h'
       TYPE (DMUMPS_STRUC), SAVE :: mumps_par
       LOGICAL, OPTIONAL, INTENT(IN) :: reuse, keep
-      LOGICAL :: solve_only, keep_factors, local_dense
+      LOGICAL :: solve_only, keep_factors, local_dense, mean_z
+      REAL(8), ALLOCATABLE :: saved_z(:),removed_z(:)
       INTEGER IERR, I
       !REAL(8), ALLOCATABLE :: b(:,:), A_values(:)
       !INTEGER, ALLOCATABLE :: rows_A(:), columns_A(:)
@@ -61,6 +251,11 @@
       keep_factors = .FALSE.
       IF (PRESENT(reuse)) solve_only = reuse
       IF (PRESENT(keep)) keep_factors = keep
+      mean_z=mean_z_active
+      IF (mean_z .AND. me==0) THEN
+        IF (solve_only .OR. keep_factors) CALL datum_error('requires a single solve')
+        CALL prepare_z_column(saved_z)
+      END IF
       IF (solve_only) THEN
         IF (me.EQ.0) THEN
           mumps_par%RHS = b(:,1)
@@ -211,6 +406,11 @@
       END IF
 
       mumps_par%JOB = 6
+      IF (mean_z .AND. me==0) THEN
+        mumps_par%ICNTL(9)=0
+        mumps_par%RHS=0.d0
+        mumps_par%RHS(3)=1.d0
+      END IF
       IF (keep_factors) THEN
         mumps_par%JOB = 1
         CALL DMUMPS(mumps_par)
@@ -228,6 +428,19 @@
 
       IF (mumps_par%INFOG(1).LT.0) THEN
        CALL MUMPS_Abort(me,mumps_par%JOB,mumps_par%INFOG(1),mumps_par%INFOG(2))
+      END IF
+      IF (mean_z) THEN
+        IF (me==0) THEN
+          CALL project_z_rhs(mumps_par%RHS,removed_z)
+          mumps_par%ICNTL(9)=1
+        END IF
+        ! Reuse the same distributed LU for the projected forward solve.
+        mumps_par%JOB=3
+        CALL DMUMPS(mumps_par)
+        IF (mumps_par%INFOG(1)<0) THEN
+          CALL MUMPS_Abort(me,mumps_par%JOB,mumps_par%INFOG(1),mumps_par%INFOG(2))
+        END IF
+        IF (me==0) CALL finish_z_solution(mumps_par%RHS,saved_z,removed_z)
       END IF
 !  Solution has been assembled on the host
 

@@ -3,6 +3,7 @@ from pathlib import Path
 from shutil import copyfile
 from phase4 import ENV, exe, out, inventory, write, launch
 from runtime_inventory import identity
+from p0_dispatch import run as dispatch_controls
 
 def main():
     # Keep the math matched to the historical build for all four trials.
@@ -49,6 +50,7 @@ def main():
     for name in ["BESLE.nml","Mesh/Box/Transient.dat","Material/Data/Isotropic/Material_9.dat"]:
         if len({identity(out/k/name)["sha256"] for k in report})!=1:
             raise SystemExit("Inconsistent inputs")
+    dispatch_controls(report)
     # Keep numerical deltas available for the independent full-field comparison.
     print("Series ready for comparison:",list(report),report["past-fast"]["kernels"])
 

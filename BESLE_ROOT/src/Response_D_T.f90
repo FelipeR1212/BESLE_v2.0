@@ -114,7 +114,7 @@ SUBROUTINE Displacement_traction(ts1,step)
 		        Normal_face = NORMAL_VECTORS(face_el,:)
 		        
 				!Normal vector of the deformed element
-		        CALL Normal_vector(Normal_face,el,n)
+		        CALL Normal_vector(Normal_face,el,n,legacy=.NOT.mean_z_active)
 
 		        NORMAL_VEC_Def(el,:) = n
 
@@ -344,7 +344,7 @@ SUBROUTINE Displacement_traction(ts1,step)
 		        Normal_face = NORMAL_VECTORS(face_el,:)
 		        
 				!Normal vector of the deformed element
-		        CALL Normal_vector(Normal_face,el,n)
+		        CALL Normal_vector(Normal_face,el,n,legacy=.NOT.mean_z_active)
 
 		        NORMAL_VEC_Def(el,:) = n
 
@@ -545,7 +545,8 @@ SUBROUTINE Displacement_traction(ts1,step)
 
 END SUBROUTINE Displacement_traction
 !===============================================================================!
-SUBROUTINE Normal_vector(Nf,el,n)
+SUBROUTINE Normal_vector(Nf,el,n,legacy)
+    LOGICAL, OPTIONAL, INTENT(IN) :: legacy
 
     INTEGER :: el, no1, no2, no3
     REAL(8) :: x1, y1, z1, u1, v1, w1, x2, y2, z2, u2, v2, w2
@@ -594,11 +595,28 @@ SUBROUTINE Normal_vector(Nf,el,n)
     d = (/a(2)*b(3)-a(3)*b(2),a(3)*b(1)-a(1)*b(3),a(1)*b(2)-a(2)*b(1)/)
     n = d / DSQRT(d(1)**2 + d(2)**2 + d(3)**2)
     
+    ! Preserve the historical recovery outside the new datum until
+    ! migration of the other stress histories is independently verified.
+    IF (PRESENT(legacy)) THEN
+        IF (legacy) THEN
+            CALL legacy_orientation(n,Nf)
+            RETURN
+        END IF
+    END IF
     ! Reverse the entire normal when winding opposes the reference face.
     ! Flipping only the components nonzero in Nf loses orthogonality to
     ! the deformed edges, even for a small tilt of an axis-aligned face.
     IF (DOT_PRODUCT(n,Nf)<0.d0) n=-n
 
 END SUBROUTINE Normal_vector
+
+SUBROUTINE legacy_orientation(n,Nf)
+    IMPLICIT NONE
+    REAL(8), INTENT(INOUT) :: n(3)
+    REAL(8), INTENT(IN) :: Nf(3)
+    REAL(8) :: projection(3)
+    projection = (n(1)*Nf(1) + n(2)*Nf(2) + n(3)*Nf(3))*Nf
+    WHERE ((projection<0.d0 .AND. Nf>0.d0) .OR. (projection>0.d0 .AND. Nf<0.d0)) n=-n
+END SUBROUTINE legacy_orientation
 !===============================================================================!
 END MODULE Response_D_T

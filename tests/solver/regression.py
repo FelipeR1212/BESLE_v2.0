@@ -180,11 +180,33 @@ def metrics(case, folder, ranks, installed):
     return out
 
 
+def verify_datum(log, result, expected):
+    """Validate new runs separately from read-only audits of older binaries."""
+    marker = "mean-Z datum set before recovery"
+    if not expected:
+        if marker in log or "Mean-Z " in log or "Static datum: mean-z" in log:
+            raise ValueError("Unexpected Z reference")
+        return
+    if log.count(marker) != 1 or log.count(f"Static datum: mean-z ({expected})") != 1:
+        raise ValueError("Incorrect or missing Z reference")
+    if not abs(result["mean_uz_m"]) <= 1e-5:
+        raise ValueError("Unresolved out-of-plane translation")
+    values = []
+    for key in ("relative RHS projection", "residual against original RHS", "residual against projected RHS"):
+        value, = re.findall(r"Mean-Z "+key+r":\s+(\S+)", log)
+        values.append(float(value))
+    projection, original, projected = values
+    if not (0 <= projection <= 1e-5 and 0 <= original and abs(projection-original) <= 1e-12
+            and 0 <= projected <= 1e-10):
+        raise ValueError("Inconsistent Z reference diagnostics")
+    result["mean_z"] = dict(selection=expected, projection=projection, original=original, projected=projected)
+
+
 def run(installed, temp):
     output = Path("packaging-tests/reference" if installed else "validation/solver/reference")
     output.mkdir(parents=True)
     env = os.environ.copy()
-    for key in ("BESLE_CONFIG_FILE", "BESLE_MAX_STEPS"):
+    for key in ("BESLE_CONFIG_FILE", "BESLE_MAX_STEPS", "BESLE_STATIC_DATUM"):
         env.pop(key, None)
     env.update(OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1",
                OMPI_MCA_rmaps_base_oversubscribe="1")
@@ -230,6 +252,8 @@ def run(installed, temp):
                     subprocess.run(command, cwd=folder, env=env, stdin=subprocess.DEVNULL,
                                    stdout=log, stderr=subprocess.STDOUT, check=True, timeout=540)
                 result = metrics(case, folder, ranks, installed)
+                log = (folder/"BESLE.log").read_text(encoding="utf-16" if installed else "utf-8", errors="replace")
+                verify_datum(log, result, "auto" if case == "static_shear" else None)
                 if result.get("guide_mean_pass") is False:
                     print(f"::warning::{key} ran, but its sample mean failed the historical 0.5% P2 guide criterion.")
                 print("EXECUTED", key, result, flush=True)

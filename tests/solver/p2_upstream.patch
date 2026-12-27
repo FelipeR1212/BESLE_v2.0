@@ -1,0 +1,432 @@
+diff --git a/BESLE_ROOT/src/BC_Module.f90 b/BESLE_ROOT/src/BC_Module.f90
+index 62b704f..970c6b4 100644
+--- a/BESLE_ROOT/src/BC_Module.f90
++++ b/BESLE_ROOT/src/BC_Module.f90
+@@ -345,9 +345,18 @@ SUBROUTINE BC_Ninterfaces_matrices(ts1,Steps)
+ 		    nelem = SIZE(ELEM,1)
+ 		    ALLOCATE(BC_elem(nelem,19))
+ 
++			! FIX: elements that do not lie on any face of the bounding box (e.g. the
++			! wall of a hole or cavity) were left uninitialised. Default: traction free.
++			DO j=1,nelem
++				BC_elem(j,1) = 0.d0   ! no principal face
++				BC_elem(j,2:19) = (/1.d0,0.d0,1.d0,0.d0,1.d0,0.d0, &
++				                    1.d0,0.d0,1.d0,0.d0,1.d0,0.d0, &
++				                    1.d0,0.d0,1.d0,0.d0,1.d0,0.d0/)
++			END DO
++
+ 			ALLOCATE(Nodes_BCs(nelem*nnos_el,2))
+ 			Nodes_BCs = 0
+-		    
++
+ 		    INFO2 = 0
+ 		    DO i=1,npf ! Principal face
+ 
+diff --git a/BESLE_ROOT/src/BESLE.f90 b/BESLE_ROOT/src/BESLE.f90
+index 4926612..5cc0cdc 100644
+--- a/BESLE_ROOT/src/BESLE.f90
++++ b/BESLE_ROOT/src/BESLE.f90
+@@ -67,6 +67,22 @@ PROGRAM Main
+ 
+ 	CALL Setup
+ 
++	! FIX: an elastostatic analysis needs Quasi_static=1. With Transient=0 and
++	! Quasi_static=0 the load vector {b} was never assembled (zero solution) and
++	! with Static_steps=0 no step was solved. Default to one static step.
++	IF ((Transient.EQ.0).AND.(Quasi_static.EQ.0)) THEN
++		Quasi_static = 1
++		IF (me.EQ.0) WRITE(*,*) ' NOTE: Transient=0 and Quasi_static=0 -> static analysis (Quasi_static=1)'
++	END IF
++	IF ((Quasi_static.EQ.1).AND.(Static_steps.LT.1)) THEN
++		Static_steps = 1
++		IF (me.EQ.0) WRITE(*,*) ' NOTE: Static_steps < 1 -> Static_steps = 1'
++	END IF
++	IF ((Transient.EQ.1).AND.(Time_steps.LT.1)) THEN
++		IF (me.EQ.0) WRITE(*,*) ' ERROR: Transient=1 requires Time_steps >= 1'
++		CALL MPI_ABORT(MPI_COMM_WORLD,1,mpierr)
++	END IF
++
+     !0. Matrices of integration points
+     CALL Integration_Points(me,ts0)
+ 
+@@ -220,7 +236,7 @@ PROGRAM Main
+     !---------------------------------------------------------------------------------
+     t2 = MPI_Wtime() 
+     duration = t2-t1
+-    CALL MPI_REDUCE(duration,global,1,MPI_DOUBLE,MPI_MAX,0,MPI_COMM_WORLD,mpierr);
++    CALL MPI_REDUCE(duration,global,1,MPI_DOUBLE_PRECISION,MPI_MAX,0,MPI_COMM_WORLD,mpierr);
+     IF (me.EQ.0) THEN
+         WRITE (*,*) '****************************************************************************'
+         WRITE (*,*) ''
+diff --git a/BESLE_ROOT/src/Cohesive_process.f90 b/BESLE_ROOT/src/Cohesive_process.f90
+index 039c3ea..002ed98 100644
+--- a/BESLE_ROOT/src/Cohesive_process.f90
++++ b/BESLE_ROOT/src/Cohesive_process.f90
+@@ -71,8 +71,8 @@ SUBROUTINE Iterative_process(me,nt,step,time)
+ 	!---------------------------------------------------------------------------------
+     t2 = MPI_Wtime() 
+     duration = t2-t1
+-    CALL MPI_REDUCE(duration,time,1,MPI_DOUBLE,MPI_MAX,0,MPI_COMM_WORLD,mpierr);
+-    CALL MPI_Bcast(time,1,MPI_INTEGER,root,MPI_COMM_WORLD,mpierr)
++    CALL MPI_REDUCE(duration,time,1,MPI_DOUBLE_PRECISION,MPI_MAX,0,MPI_COMM_WORLD,mpierr);
++    CALL MPI_Bcast(time,1,MPI_DOUBLE_PRECISION,root,MPI_COMM_WORLD,mpierr) ! FIX: was MPI_INTEGER
+     !---------------------------------------------------------------------------------
+ 	
+ 
+diff --git a/BESLE_ROOT/src/Comp_H_G.f90 b/BESLE_ROOT/src/Comp_H_G.f90
+index 89c1698..ddc546f 100644
+--- a/BESLE_ROOT/src/Comp_H_G.f90
++++ b/BESLE_ROOT/src/Comp_H_G.f90
+@@ -285,13 +285,13 @@ SUBROUTINE Matrices_H_G(nt,me,time)
+     !---------------------------------------------------------------------------------
+     t2 = MPI_Wtime() 
+     duration = t2-t1
+-    CALL MPI_REDUCE(duration,time,1,MPI_DOUBLE,MPI_MAX,0,MPI_COMM_WORLD,mpierr);
++    CALL MPI_REDUCE(duration,time,1,MPI_DOUBLE_PRECISION,MPI_MAX,0,MPI_COMM_WORLD,mpierr);
+     IF (me.EQ.0) THEN
+         WRITE (*,*) ''
+         WRITE(*,'(A,F15.4,A)') '                                  ...COMPLETED! (Time :',time,'s)'
+         WRITE (*,*) ''
+     END IF
+-    CALL MPI_Bcast(time,1,MPI_DOUBLE,root,MPI_COMM_WORLD,mpierr)
++    CALL MPI_Bcast(time,1,MPI_DOUBLE_PRECISION,root,MPI_COMM_WORLD,mpierr)
+     !---------------------------------------------------------------------------------
+ 
+ END SUBROUTINE Matrices_H_G
+diff --git a/BESLE_ROOT/src/Discretization.f90 b/BESLE_ROOT/src/Discretization.f90
+index 3544ca2..fd4e053 100644
+--- a/BESLE_ROOT/src/Discretization.f90
++++ b/BESLE_ROOT/src/Discretization.f90
+@@ -719,7 +719,7 @@ SUBROUTINE Subregions_Interfaces(nt,me,time)
+     !---------------------------------------------------------------------------------
+     t2 = MPI_Wtime() 
+     duration = t2-t1
+-    CALL MPI_REDUCE(duration,time,1,MPI_DOUBLE,MPI_MAX,0,MPI_COMM_WORLD,mpierr);
++    CALL MPI_REDUCE(duration,time,1,MPI_DOUBLE_PRECISION,MPI_MAX,0,MPI_COMM_WORLD,mpierr);
+     IF (me.EQ.0) THEN
+   	
+         IF ((Failure.EQ.1).OR.(Crack.EQ.1)) THEN
+@@ -735,7 +735,7 @@ SUBROUTINE Subregions_Interfaces(nt,me,time)
+         END IF
+ 
+     END IF
+-    CALL MPI_Bcast(time,1,MPI_DOUBLE,root,MPI_COMM_WORLD,mpierr)
++    CALL MPI_Bcast(time,1,MPI_DOUBLE_PRECISION,root,MPI_COMM_WORLD,mpierr)
+     !---------------------------------------------------------------------------------
+ 
+ END SUBROUTINE Subregions_Interfaces
+diff --git a/BESLE_ROOT/src/Failure_Analysis.f90 b/BESLE_ROOT/src/Failure_Analysis.f90
+index 7fb57b5..c545b70 100644
+--- a/BESLE_ROOT/src/Failure_Analysis.f90
++++ b/BESLE_ROOT/src/Failure_Analysis.f90
+@@ -840,13 +840,13 @@ SUBROUTINE Local_fields(nt,me,time,step)
+ 
+     t2 = MPI_Wtime() 
+     duration = t2-t1
+-    CALL MPI_REDUCE(duration,time,1,MPI_DOUBLE,MPI_MAX,0,MPI_COMM_WORLD,mpierr);
++    CALL MPI_REDUCE(duration,time,1,MPI_DOUBLE_PRECISION,MPI_MAX,0,MPI_COMM_WORLD,mpierr);
+     IF (me.EQ.0) THEN
+         WRITE (*,'(A,F15.3,A)') '                                  ...COMPLETED! (Time :',time,'s)'
+         WRITE (*,*) ''
+ 		WRITE (*,*) '----------------------------------------------------------------------------'
+     END IF
+-    CALL MPI_Bcast(time,1,MPI_INTEGER,root,MPI_COMM_WORLD,mpierr)
++    CALL MPI_Bcast(time,1,MPI_DOUBLE_PRECISION,root,MPI_COMM_WORLD,mpierr) ! FIX: was MPI_INTEGER
+     !---------------------------------------------------------------------------------
+ 
+ END SUBROUTINE Local_fields
+diff --git a/BESLE_ROOT/src/Global_functions.f90 b/BESLE_ROOT/src/Global_functions.f90
+index 0a65765..04ed634 100644
+--- a/BESLE_ROOT/src/Global_functions.f90
++++ b/BESLE_ROOT/src/Global_functions.f90
+@@ -786,14 +786,12 @@ SUBROUTINE Distr_mat2(sub_nt,sub_me,NEWCOMM,scounts,displs,NFA,NCA, &
+         oldsize = (/NFA,displs(sub_nt)/)
+         newsize = (/NFA,scounts2(sub_me2+1)/)
+         
+-        CALL MPI_TYPE_CREATE_SUBARRAY(ndims, oldsize, newsize, &
+-                                           starts, MPI_ORDER_FORTRAN, MPI_REAL8, newtype, mpierr)
+-        CALL MPI_TYPE_COMMIT(newtype,mpierr)
+-        
+-        ! Sending all blocks of same size to all processors inside the group
+-        CALL MPI_SCATTERV(mat_A,scounts2*NFA,displs2*NFA,MPI_REAL8,sub_mat_A, & 
+-                                         scounts2(sub_me2+1)*NFA,newtype,root,NEWCOMM2,mpierr) 
+-        CALL MPI_TYPE_FREE(newtype,mpierr)
++        ! FIX: the receive side used a subarray datatype (NFA x scounts reals) with
++        ! count scounts*NFA, i.e. a receive buffer NFA*scounts times larger than
++        ! sub_mat_A; its byte size overflows 32-bit counters in some MPI libraries.
++        ! sub_mat_A is contiguous, so the block is received as plain MPI_REAL8.
++        CALL MPI_SCATTERV(mat_A,scounts2*NFA,displs2*NFA,MPI_REAL8,sub_mat_A, &
++                                         scounts2(sub_me2+1)*NFA,MPI_REAL8,root,NEWCOMM2,mpierr)
+         
+         DEALLOCATE(ranks,scounts2, displs2)
+ 
+diff --git a/BESLE_ROOT/src/Input.f90 b/BESLE_ROOT/src/Input.f90
+index aacd438..862fa31 100644
+--- a/BESLE_ROOT/src/Input.f90
++++ b/BESLE_ROOT/src/Input.f90
+@@ -122,6 +122,10 @@ CONTAINS
+     
+         CLOSE(1)
+ 
++        ! NEW (check only): warn if the normals of a single-region mesh point
++        ! inwards. Such a mesh is silently solved with all signs reversed.
++        CALL Check_mesh_orientation
++
+         IF (n_Materials.GE.1) THEN
+             CALL materials_list(r)
+         END IF
+@@ -133,7 +137,29 @@ CONTAINS
+         
+     END SUBROUTINE Read_data
+ !===============================================================================!
+-
++    SUBROUTINE Check_mesh_orientation
++    ! Single region: volume from the divergence theorem with the normals of the
++    ! mesh file, V = (1/3) sum_e A_e (x_e . n_e). V <= 0 means inward normals.
++        INTEGER :: e
++        REAL(8) :: p1(3), p2(3), p3(3), c(3), vol
++        IF (nreg.NE.1) RETURN
++        IF (SIZE(NORMAL_VECTORS,1).NE.SIZE(ELEM,1)) RETURN
++        vol = 0.d0
++        DO e = 1, SIZE(ELEM,1)
++            p1 = POINTS(ELEM(e,1),:); p2 = POINTS(ELEM(e,2),:); p3 = POINTS(ELEM(e,3),:)
++            c = (/ (p2(2)-p1(2))*(p3(3)-p1(3)) - (p2(3)-p1(3))*(p3(2)-p1(2)), &
++                   (p2(3)-p1(3))*(p3(1)-p1(1)) - (p2(1)-p1(1))*(p3(3)-p1(3)), &
++                   (p2(1)-p1(1))*(p3(2)-p1(2)) - (p2(2)-p1(2))*(p3(1)-p1(1)) /)
++            vol = vol + 0.5d0*SQRT(DOT_PRODUCT(c,c)) * &
++                  DOT_PRODUCT((p1+p2+p3)/3.d0, NORMAL_VECTORS(e,:)) / 3.d0
++        END DO
++        IF (vol.LE.0.d0) THEN
++            WRITE(*,*) ''
++            WRITE(*,'(A,ES12.4)') ' WARNING: the volume computed with the mesh normals is ', vol
++            WRITE(*,*) '         The normals seem to point INTO the solid; results would be wrong.'
++        END IF
++    END SUBROUTINE Check_mesh_orientation
++!===============================================================================!
+     SUBROUTINE release_mem
+ 
+         DEALLOCATE(FACES,POINTS,ELEM,NORMAL_VECTORS,El_reg,Volumes)
+diff --git a/BESLE_ROOT/src/Int_points.f90 b/BESLE_ROOT/src/Int_points.f90
+index e70dd8d..ff9213b 100644
+--- a/BESLE_ROOT/src/Int_points.f90
++++ b/BESLE_ROOT/src/Int_points.f90
+@@ -331,12 +331,12 @@ SUBROUTINE Integration_Points(me,time)
+     !---------------------------------------------------------------------------------
+     t2 = MPI_Wtime() 
+     duration = t2-t1
+-    CALL MPI_REDUCE(duration,time,1,MPI_DOUBLE,MPI_MAX,0,MPI_COMM_WORLD,mpierr);
++    CALL MPI_REDUCE(duration,time,1,MPI_DOUBLE_PRECISION,MPI_MAX,0,MPI_COMM_WORLD,mpierr);
+     IF (me.EQ.0) THEN
+         WRITE(*,'(A,F15.4,A)') 'COMPLETED! (Time :',time,'s)'
+         WRITE (*,*) ''
+     END IF
+-    CALL MPI_Bcast(time,1,MPI_INTEGER,root,MPI_COMM_WORLD,mpierr)
++    CALL MPI_Bcast(time,1,MPI_DOUBLE_PRECISION,root,MPI_COMM_WORLD,mpierr) ! FIX: was MPI_INTEGER
+     !---------------------------------------------------------------------------------
+ 
+ END SUBROUTINE Integration_Points
+diff --git a/BESLE_ROOT/src/Module_Solver.f90 b/BESLE_ROOT/src/Module_Solver.f90
+index bd9351a..885cecd 100644
+--- a/BESLE_ROOT/src/Module_Solver.f90
++++ b/BESLE_ROOT/src/Module_Solver.f90
+@@ -56,10 +56,7 @@
+ 
+       CALL DMUMPS(mumps_par)
+       IF (mumps_par%INFOG(1).LT.0) THEN
+-       WRITE(6,'(A,A,I6,A,I9)') " ERROR RETURN: ",&
+-                  "  mumps_par%INFOG(1)= ", mumps_par%INFOG(1),&
+-                  "  mumps_par%INFOG(2)= ", mumps_par%INFOG(2)
+-       GOTO 500
++       CALL MUMPS_Abort(me,mumps_par%JOB,mumps_par%INFOG(1),mumps_par%INFOG(2))
+       END IF
+ 
+ 
+@@ -95,13 +92,13 @@
+ 
+ 	  		DO j=1,sub_nt
+ 
+-				CALL MPI_Send(scounts_A(j),1,MPI_INTEGER,j,100,MPI_COMM_WORLD,IERR)
++				CALL MPI_Send(scounts_A(j),1,MPI_INTEGER8,j,100,MPI_COMM_WORLD,IERR)
+ 
+ 		    END DO
+ 
+ 	  ELSE
+ 
+-	    	CALL MPI_Recv(mumps_par%NNZ_loc,1,MPI_INTEGER,0,100,MPI_COMM_WORLD,status,IERR )
++	    	CALL MPI_Recv(mumps_par%NNZ_loc,1,MPI_INTEGER8,0,100,MPI_COMM_WORLD,status,IERR )
+ 
+ 	  END IF
+ 
+@@ -115,17 +112,18 @@
+ 
+ 	  		DO j=1,sub_nt
+ 
+-				CALL MPI_Send(S_E(j)%row_A,scounts_A(j),MPI_INTEGER,j,101,MPI_COMM_WORLD,IERR)
+-				CALL MPI_Send(S_E(j)%col_A,scounts_A(j),MPI_INTEGER,j,102,MPI_COMM_WORLD,IERR)
+-				CALL MPI_Send(S_E(j)%At,scounts_A(j),MPI_REAL8,j,103,MPI_COMM_WORLD,IERR)
++				! FIX: counts are INTEGER(8); send in chunks (< 2 GB per message)
++				CALL Send_int_chunks(S_E(j)%row_A,scounts_A(j),j,101)
++				CALL Send_int_chunks(S_E(j)%col_A,scounts_A(j),j,102)
++				CALL Send_real_chunks(S_E(j)%At,scounts_A(j),j,103)
+ 
+ 		    END DO
+ 
+ 	  ELSE
+ 
+-			CALL MPI_Recv(mumps_par%IRN_loc,mumps_par%NNZ_loc,MPI_INTEGER,0,101,MPI_COMM_WORLD,status,IERR )
+-			CALL MPI_Recv(mumps_par%JCN_loc,mumps_par%NNZ_loc,MPI_INTEGER,0,102,MPI_COMM_WORLD,status,IERR )
+-			CALL MPI_Recv(mumps_par%A_loc,mumps_par%NNZ_loc,MPI_REAL8,0,103,MPI_COMM_WORLD,status,IERR )
++			CALL Recv_int_chunks(mumps_par%IRN_loc,mumps_par%NNZ_loc,0,101)
++			CALL Recv_int_chunks(mumps_par%JCN_loc,mumps_par%NNZ_loc,0,102)
++			CALL Recv_real_chunks(mumps_par%A_loc,mumps_par%NNZ_loc,0,103)
+ 
+ 	  END IF
+ 
+@@ -142,10 +140,7 @@
+       CALL DMUMPS(mumps_par)
+ 
+       IF (mumps_par%INFOG(1).LT.0) THEN
+-       WRITE(6,'(A,A,I6,A,I9)') " ERROR RETURN: ",&
+-                  "  mumps_par%INFOG(1)= ", mumps_par%INFOG(1),&
+-                  "  mumps_par%INFOG(2)= ", mumps_par%INFOG(2)
+-       GOTO 500
++       CALL MUMPS_Abort(me,mumps_par%JOB,mumps_par%INFOG(1),mumps_par%INFOG(2))
+       END IF
+ !  Solution has been assembled on the host
+ 
+@@ -180,23 +175,105 @@
+       mumps_par%JOB = -2
+       CALL DMUMPS(mumps_par)
+       IF (mumps_par%INFOG(1).LT.0) THEN
+-       WRITE(6,'(A,A,I6,A,I9)') " ERROR RETURN: ",&
+-                  "  mumps_par%INFOG(1)= ", mumps_par%INFOG(1),&
+-                  "  mumps_par%INFOG(2)= ", mumps_par%INFOG(2)
+-       GOTO 500
++       CALL MUMPS_Abort(me,mumps_par%JOB,mumps_par%INFOG(1),mumps_par%INFOG(2))
+       END IF
+ 
+       !---------------------------------------------------------------------------------
+-500   t2 = MPI_Wtime()
++      t2 = MPI_Wtime()
+       duration = t2-t1
+-      CALL MPI_REDUCE(duration,time,1,MPI_DOUBLE,MPI_MAX,0,MPI_COMM_WORLD,IERR);
++      CALL MPI_REDUCE(duration,time,1,MPI_DOUBLE_PRECISION,MPI_MAX,0,MPI_COMM_WORLD,IERR);
+       IF (me.EQ.0) THEN
+ 	    WRITE (*,*) ' '
+         WRITE(*,'(A,F15.3,A)') '                                  ...COMPLETED! (Time :',time,'s)'
+         WRITE (*,*) ''
+       END IF
+-      CALL MPI_Bcast(time,1,MPI_DOUBLE,root,MPI_COMM_WORLD,IERR)
++      CALL MPI_Bcast(time,1,MPI_DOUBLE_PRECISION,root,MPI_COMM_WORLD,IERR)
+       !---------------------------------------------------------------------------------
+ 
+       END SUBROUTINE Solver_MUMPS
++
++!     FIX: a negative INFOG(1) used to jump to the normal end of the solver
++!     (printing "COMPLETED!") and the run continued with an undefined solution.
++!     INFOG(1) is identical on all processes, so every rank calls MPI_ABORT.
++      SUBROUTINE MUMPS_Abort(me,job,infog1,infog2)
++      IMPLICIT NONE
++      INCLUDE 'mpif.h'
++      INTEGER :: me, job, infog1, infog2, ierr
++      IF (me.EQ.0) THEN
++        WRITE(*,*) ' '
++        WRITE(*,'(A,I3,A,I6,A,I12)') ' MUMPS ERROR (JOB=',job,'): INFOG(1)=',infog1,'  INFOG(2)=',infog2
++        IF ((infog1.EQ.-9).OR.(infog1.EQ.-19)) THEN
++          WRITE(*,*) ' Working memory too small: increase Working_memory (ICNTL(23)).'
++        ELSEIF (infog1.EQ.-13) THEN
++          WRITE(*,*) ' Memory allocation failed: reduce the problem size or the number of'
++          WRITE(*,*) ' MPI processes per node, or enable out-of-core (Out_of_core=1).'
++        ELSEIF (infog1.EQ.-10) THEN
++          WRITE(*,*) ' Numerically singular matrix: check the boundary conditions.'
++        END IF
++        WRITE(*,*) ' See the MUMPS Users Guide (INFOG(1)). BESLE ABORTED.'
++      END IF
++      CALL MPI_ABORT(MPI_COMM_WORLD,1,ierr)
++      END SUBROUTINE MUMPS_Abort
++
++!     FIX: point-to-point transfers with 64-bit counts, split into chunks of at
++!     most 2**26 entries (512 MB of REAL(8)) so that no single MPI message
++!     exceeds 32-bit count/byte limits (e.g. MS-MPI on Windows).
++      SUBROUTINE Send_int_chunks(buf,n,dest,tag)
++      IMPLICIT NONE
++      INCLUDE 'mpif.h'
++      INTEGER(8) :: n, i0, nc
++      INTEGER :: buf(*), dest, tag, ierr
++      INTEGER(8), PARAMETER :: CH = 67108864_8
++      i0 = 1
++      DO WHILE (i0.LE.n)
++        nc = MIN(CH, n-i0+1)
++        CALL MPI_Send(buf(i0),INT(nc),MPI_INTEGER,dest,tag,MPI_COMM_WORLD,ierr)
++        i0 = i0 + nc
++      END DO
++      END SUBROUTINE Send_int_chunks
++
++      SUBROUTINE Recv_int_chunks(buf,n,src,tag)
++      IMPLICIT NONE
++      INCLUDE 'mpif.h'
++      INTEGER(8) :: n, i0, nc
++      INTEGER :: buf(*), src, tag, ierr, status(MPI_STATUS_SIZE)
++      INTEGER(8), PARAMETER :: CH = 67108864_8
++      i0 = 1
++      DO WHILE (i0.LE.n)
++        nc = MIN(CH, n-i0+1)
++        CALL MPI_Recv(buf(i0),INT(nc),MPI_INTEGER,src,tag,MPI_COMM_WORLD,status,ierr)
++        i0 = i0 + nc
++      END DO
++      END SUBROUTINE Recv_int_chunks
++
++      SUBROUTINE Send_real_chunks(buf,n,dest,tag)
++      IMPLICIT NONE
++      INCLUDE 'mpif.h'
++      INTEGER(8) :: n, i0, nc
++      REAL(8) :: buf(*)
++      INTEGER :: dest, tag, ierr
++      INTEGER(8), PARAMETER :: CH = 67108864_8
++      i0 = 1
++      DO WHILE (i0.LE.n)
++        nc = MIN(CH, n-i0+1)
++        CALL MPI_Send(buf(i0),INT(nc),MPI_REAL8,dest,tag,MPI_COMM_WORLD,ierr)
++        i0 = i0 + nc
++      END DO
++      END SUBROUTINE Send_real_chunks
++
++      SUBROUTINE Recv_real_chunks(buf,n,src,tag)
++      IMPLICIT NONE
++      INCLUDE 'mpif.h'
++      INTEGER(8) :: n, i0, nc
++      REAL(8) :: buf(*)
++      INTEGER :: src, tag, ierr, status(MPI_STATUS_SIZE)
++      INTEGER(8), PARAMETER :: CH = 67108864_8
++      i0 = 1
++      DO WHILE (i0.LE.n)
++        nc = MIN(CH, n-i0+1)
++        CALL MPI_Recv(buf(i0),INT(nc),MPI_REAL8,src,tag,MPI_COMM_WORLD,status,ierr)
++        i0 = i0 + nc
++      END DO
++      END SUBROUTINE Recv_real_chunks
++
+       END MODULE Module_Solver
+diff --git a/BESLE_ROOT/src/Response_S_S.f90 b/BESLE_ROOT/src/Response_S_S.f90
+index 9043f30..8b01eba 100644
+--- a/BESLE_ROOT/src/Response_S_S.f90
++++ b/BESLE_ROOT/src/Response_S_S.f90
+@@ -257,12 +257,12 @@ SUBROUTINE gradient_u(reg,el,n,grad_u_el,sigma_el)
+     c65 = C_tot(reg)%C_reg(6,5); c66 = C_tot(reg)%C_reg(6,6);
+    
+     ! Matriz [[I][C]]{x} = {0}
+-    I_C(1,:) = (/1.d0,0.d0,0.d0,0.d0,0.d0,0.d0,-c11,-c12,-c13,-0.5d0*c14,-0.5d0*c14,-0.5d0*c15,-0.5d0*c15,-0.5d0*c16,-0.5d0*c16/)
+-    I_C(2,:) = (/0.d0,1.d0,0.d0,0.d0,0.d0,0.d0,-c21,-c22,-c23,-0.5d0*c24,-0.5d0*c24,-0.5d0*c25,-0.5d0*c25,-0.5d0*c26,-0.5d0*c26/)
+-    I_C(3,:) = (/0.d0,0.d0,1.d0,0.d0,0.d0,0.d0,-c31,-c32,-c33,-0.5d0*c34,-0.5d0*c34,-0.5d0*c35,-0.5d0*c35,-0.5d0*c36,-0.5d0*c36/)
+-    I_C(4,:) = (/0.d0,0.d0,0.d0,1.d0,0.d0,0.d0,-c41,-c42,-c43,-0.5d0*c44,-0.5d0*c44,-0.5d0*c45,-0.5d0*c45,-0.5d0*c46,-0.5d0*c46/)
+-    I_C(5,:) = (/0.d0,0.d0,0.d0,0.d0,1.d0,0.d0,-c51,-c52,-c53,-0.5d0*c54,-0.5d0*c54,-0.5d0*c55,-0.5d0*c55,-0.5d0*c56,-0.5d0*c56/)
+-    I_C(6,:) = (/0.d0,0.d0,0.d0,0.d0,0.d0,1.d0,-c61,-c62,-c63,-0.5d0*c64,-0.5d0*c64,-0.5d0*c65,-0.5d0*c65,-0.5d0*c66,-0.5d0*c66/)      
++    I_C(1,:) = (/1.d0,0.d0,0.d0,0.d0,0.d0,0.d0,-c11,-c12,-c13,-c14,-c14,-c15,-c15,-c16,-c16/)
++    I_C(2,:) = (/0.d0,1.d0,0.d0,0.d0,0.d0,0.d0,-c21,-c22,-c23,-c24,-c24,-c25,-c25,-c26,-c26/)
++    I_C(3,:) = (/0.d0,0.d0,1.d0,0.d0,0.d0,0.d0,-c31,-c32,-c33,-c34,-c34,-c35,-c35,-c36,-c36/)
++    I_C(4,:) = (/0.d0,0.d0,0.d0,1.d0,0.d0,0.d0,-c41,-c42,-c43,-c44,-c44,-c45,-c45,-c46,-c46/)
++    I_C(5,:) = (/0.d0,0.d0,0.d0,0.d0,1.d0,0.d0,-c51,-c52,-c53,-c54,-c54,-c55,-c55,-c56,-c56/)
++    I_C(6,:) = (/0.d0,0.d0,0.d0,0.d0,0.d0,1.d0,-c61,-c62,-c63,-c64,-c64,-c65,-c65,-c66,-c66/)      
+ 
+     ! Matrix [[N][0]]{x} = {t}
+     N_0(1,:) = (/n(1),0.d0,0.d0,0.d0,n(3),n(2),0.d0,0.d0,0.d0,0.d0,0.d0,0.d0,0.d0,0.d0,0.d0/)

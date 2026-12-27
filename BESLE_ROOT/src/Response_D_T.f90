@@ -114,7 +114,7 @@ SUBROUTINE Displacement_traction(ts1,step)
 		        Normal_face = NORMAL_VECTORS(face_el,:)
 		        
 				!Normal vector of the deformed element
-		        CALL Normal_vector(Normal_face,el,n,legacy=.NOT.mean_z_active)
+		        CALL Normal_vector(Normal_face,el,n,legacy=.NOT.orient_static_normals)
 
 		        NORMAL_VEC_Def(el,:) = n
 
@@ -344,7 +344,7 @@ SUBROUTINE Displacement_traction(ts1,step)
 		        Normal_face = NORMAL_VECTORS(face_el,:)
 		        
 				!Normal vector of the deformed element
-		        CALL Normal_vector(Normal_face,el,n,legacy=.NOT.mean_z_active)
+		        CALL Normal_vector(Normal_face,el,n,legacy=.TRUE.)
 
 		        NORMAL_VEC_Def(el,:) = n
 
@@ -595,8 +595,7 @@ SUBROUTINE Normal_vector(Nf,el,n,legacy)
     d = (/a(2)*b(3)-a(3)*b(2),a(3)*b(1)-a(1)*b(3),a(1)*b(2)-a(2)*b(1)/)
     n = d / DSQRT(d(1)**2 + d(2)**2 + d(3)**2)
     
-    ! Preserve the historical recovery outside the new datum until
-    ! migration of the other stress histories is independently verified.
+    ! Keep transient and multi-region recovery on their historical path.
     IF (PRESENT(legacy)) THEN
         IF (legacy) THEN
             CALL legacy_orientation(n,Nf)

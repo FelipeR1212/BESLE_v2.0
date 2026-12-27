@@ -135,3 +135,18 @@ cp -R BESLE_ROOT/Mesh/General/BCs/BCs_Obj "$out/P3/Mesh/General/BCs/"
 python3 tests/solver/check_cases.py "$out"
 python3 tests/solver/check_constraints.py "$out"
 python3 tests/solver/check_inputs.py "$out" "$mpi" "$bin/BESLE$suffix"
+
+# Vary one aspect of P2 at a time. Keep these artifacts separate from
+# P2A, P2B and the 109 acceptance decisions. Use the pinned rc1 build in CI.
+if [[ -n "${BESLE_REFERENCE_BIN:-}" ]]; then
+  python3 tests/solver/p2_controls.py prepare "$out/p2-controls"
+  for trial in "$out/p2-controls/"{P2*,t-*}; do
+    (
+      cd "$trial"
+      target="$bin/BESLE$suffix"
+      if [[ ${trial##*/} == t-* ]]; then target="$BESLE_REFERENCE_BIN"; fi
+      "$mpi" -n 2 "$target" > BESLE.log 2>&1 || { tail -80 BESLE.log; exit 1; }
+    )
+  done
+  python3 tests/solver/p2_controls.py check "$out"
+fi

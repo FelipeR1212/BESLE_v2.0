@@ -273,9 +273,6 @@ El registro `BESLE.log` muestra `Static datum: mean-z (auto)`, la fracción
 proyectada y los residuos relativos frente al vector original y al proyectado.
 La proyección elimina solo la componente incompatible con la matriz discreta.
 Conserve los dos residuos. La coordenada absoluta en Z depende de la referencia.
-En esta ruta se invierte la normal deformada completa si el orden de los
-vértices se opone a la normal de la cara. Las demás simulaciones mantienen
-el tratamiento anterior de las normales mientras se comprueba su migración.
 
 Para diagnósticos con el motor directo, la variable de entorno
 `BESLE_STATIC_DATUM` admite `auto` (predeterminado), `mean-z` (exige que
@@ -283,6 +280,26 @@ el caso sea admisible) y `legacy` (reproduce la resolución anterior).
 El control histórico puede tener una traslación arbitraria. Para volver al
 modo automático, elimine la variable del entorno antes de la siguiente
 ejecución. Se conserva el formato de `BESLE.nml`.
+
+### Orientación de los triángulos y comprobación de P2
+
+En los análisis estáticos lineales de una sola región sin grietas, si el
+orden de los vértices se opone al sentido exterior de la cara, BESLE invierte
+la normal deformada completa. El registro muestra `Static recovery: full normal orientation`.
+Esto mantiene la perpendicularidad con las aristas deformadas al calcular
+las tensiones y deformaciones. El ajuste se aplica después de resolver
+los desplazamientos, también cuando hay apoyos prescritos en Z. Los modelos
+de varias regiones, los transitorios, los casos con grietas o falla y el
+modo de diagnóstico `BESLE_STATIC_DATUM=legacy` conservan la orientación anterior.
+
+Para el cubo original de P2, con escala de visualización unitaria, recupere
+la posición inicial con `POINTS - Disp`. En la cara inicial x = 10 mm, el VTK
+contiene 144 filas repartidas entre 25 vértices. El promedio de esas filas,
+la integral dividida por el área de los 32 triángulos cargados y el máximo
+son medidas distintas. Desde la raíz del repositorio, ejecute
+`python tests/solver/p2_sampling.py Results/Results.vtk` con la ruta de su
+archivo. El programa solo lee el VTK y devuelve el código 1 cuando la media
+de las filas difiere de 4,926 µm en más del 0,5 %. Esa cifra sigue en revisión.
 
 ### Grupos y materiales por región
 

@@ -67,6 +67,8 @@ MODULE Global_variables
     ! Static analysis
     ! Selected once from the effective boundary conditions by rank zero.
     LOGICAL :: mean_z_active = .FALSE.
+    ! Only the host recovers the traction normal after a static solve.
+    LOGICAL :: orient_static_normals = .FALSE.
     INTEGER :: Quasi_static=0
     INTEGER :: Static_steps=0 ! Number of load increments
 

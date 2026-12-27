@@ -65,6 +65,7 @@
       LOGICAL :: requested
 
       mean_z_active=.FALSE.
+      orient_static_normals=.FALSE.
       CALL GET_ENVIRONMENT_VARIABLE('BESLE_STATIC_DATUM',choice,STATUS=status)
       IF (status==1 .OR. (status==0 .AND. choice=='')) choice='auto'
       IF (status<0 .OR. status>1) CALL datum_error('invalid option')
@@ -77,6 +78,13 @@
       CASE DEFAULT
         CALL datum_error('invalid option')
       END SELECT
+
+      ! A physical Z support does not remove the need for a true unit
+      ! normal. This flag affects recovery only, including grouped loads.
+      ! The explicit legacy path above retains its original orientation.
+      orient_static_normals=nreg==1 .AND. Transient==0 .AND. Quasi_static==1 .AND. &
+                            Failure==0 .AND. Crack==0
+      IF (orient_static_normals) WRITE(*,'(A)') ' Static recovery: full normal orientation'
 
       IF (nreg/=1 .OR. Transient/=0 .OR. Quasi_static/=1 .OR. &
           BC_groups/=0 .OR. Bodyforces/=0 .OR. Failure/=0 .OR. Crack/=0 .OR. ANY(Config_BC/=0)) THEN

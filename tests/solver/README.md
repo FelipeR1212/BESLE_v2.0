@@ -109,6 +109,26 @@ For the same comparison locally, set `BESLE_REFERENCE_BIN` to the absolute
 path of the compiled 2.1.0-rc1 solver. Otherwise the local check uses the
 current solver for the transient control, and reports that choice.
 
+### Reproducing P2 from a stored result
+
+Run `python tests/solver/p2_sampling.py path/to/Results.vtk` to inspect one
+or more original P2 VTK files, with SI coordinates and unit plotting scale.
+The reader checks the full undeformed mesh, allowing local permutations. It
+reports the mean over 144 rows, 25 unique vertices, the area integral over
+32 triangles divided by their area, the peak and the selections near the
+deformed rightmost point. The exit code is 1 if a sample mean misses the
+supplied criterion. The peak and narrow windows cannot satisfy this check.
+
+When `BESLE_REFERENCE_BIN` is set, `run-config.sh` also runs P2A and P2B with
+all triangles reversed, every other triangle reversed and all triangles
+oriented outwards. Compare all five fields at the same local physical vertices
+with the original VTK tolerances. The one-step reference grid uses the
+independently compiled 2.1.0-rc1 solver in CI, densities of 1e-15, 1e-12 and
+1e-9 kg/m³ and time steps of 1e-9, 1e-6 and 1e-3 s. It tests sensitivity to
+unspecified inputs and cannot recover the original author's settings.
+See `p2-controls/measurements.json` in each solver archive. These controls
+are separate from the 109 acceptance decisions.
+
 ### Eight-rank P3 input check
 
 Build BESLE-General and run it on the unchanged General.nml and OBJ files.
@@ -362,9 +382,11 @@ against both the original and projected right-hand sides. The 1e-5 limit
 on the relative correction is dimensionless. The separate 1e-5 m gate on
 mean Z displacement still applies to the unmodified VTK output.
 
-Whole-vector normal reversal is enabled for mean-Z recovery. For comparison,
-the archived c6cfa07 experiments used that reversal in every model. Their
-P0, P2 and P3 stresses are separate from the historical recovery path.
+The default single-region, linear static path now reverses the entire
+deformed normal if its winding opposes the reference face. This includes
+supported loads and grouped loads. Explicit legacy datum runs, cracks,
+failure, transients and multi-region runs retain their old orientation.
+The earlier c6cfa07 experiments used whole-vector reversal in every model.
 Use the archived commits for exact replay of those experiments.
 
 To repeat the longer tests, use a push matching the validation workflow

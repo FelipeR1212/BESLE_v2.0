@@ -341,3 +341,57 @@ values on the loaded triangles, the 144 VTK samples including adjacent
 faces, and the area average after merging shared vertices. Both commands
 exit successfully on complete replay of the evidence. Check the recorded
 gate in the reconciliation output for acceptance.
+
+## Experimental shear datum and recovery checks
+
+Work on the isolated `fix/mean-z-2.1.1` branch. From the repository root,
+build the solver and the probe as in [mean-z.yml](../../.github/workflows/mean-z.yml).
+Run `python tests/solver/mean_z_trial.py` in a fresh checkout. The experiment
+uses `BESLE_STATIC_DATUM=mean-z` only in selected child processes. Leave it
+unset for the free control and for the physically supported fixture.
+
+The option requires one static increment, one region, free and unloaded Z,
+and five restrained rigid modes. It removes the component of the discrete
+right-hand side along the left null vector and fixes the average collocation
+displacement in Z before recovering the stresses. Inspect the printed relative
+projection and both residuals. The projection limit of 1e-5 is an experimental
+guard. The ordinary free run remains part of every comparison. The mesh
+studies reverse local winding, mirror the lower half of the shear cube or
+subdivide triangles. They leave the versioned input files intact.
+
+To repeat the longer tests, use a push matching the validation workflow
+paths with `[recovery]` in its message. The P0 jobs run 200 steps on two
+ranks under both mass options. P3 runs 50 loads on eight ranks with frontal
+LU and verifies their residuals. `[p3]` selects just the General test.
+Use `[linux-only]` together with `[p3]` to repeat that job on hosted Linux.
+These builds do not exercise the installer.
+
+### Independent verification
+
+Use Python 3.12 with NumPy and SymPy. The following commands take unmodified
+Actions archives, leaving the original 109 acceptance decisions untouched.
+
+```sh
+python tests/solver/p2_bounds.py > bounds.json
+python tests/solver/p2_bounds.py --verify bounds.json
+python tests/solver/mean_z_audit.py data shear-data audit-new
+python tests/solver/normal_series.py data BESLE_Punto20_a2e9bb2.zip BESLE_Punto20_P0_a2e9bb2.zip series-new
+```
+
+Use unique artifact IDs as filename prefixes in `data`. Include the Linux and
+Windows archives from the [datum](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/51999255273),
+[corrected normals](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/51999981471)
+and [mesh](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52028332606)
+runs. In `shear-data` place both [four-rank captures](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/51996866740).
+The P0 and P3 comparison reads both P0 archives and the Windows P3 archive
+from [the paired jobs](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52027042278)
+and the [Linux P3 retry](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52027543141).
+The source tree under `BESLE_ROOT` is the same in the corrected-normal,
+mesh and P0/P3 runs. Check per-step tables for differences with older builds.
+
+The P2 certificate is independent of both solvers. It uses exact rational
+trial fields to bound the area mean on the undeformed loaded face of the
+linear elastic clamped cube. Verification checks equilibrium, tractions, the
+clamp, virtual work, elastic energies and the endpoints without refitting.
+These bounds do not apply to the mean over VTK rows or to the peak. The
+historical sample check and H8 area check remain separate.

@@ -8,11 +8,11 @@ from p2_controls import GRID, MESH, ORDERS, cases, pair, prepare
 from p2_sampling import FIXTURE, sample
 
 
-def vtk(path=FIXTURE, *, peak=False, corrupt=False, scale=1., change=False):
+def vtk(path=FIXTURE, *, end_displacement=4.85e-6, peak=False, corrupt=False, scale=1., change=False):
     points, triangles, _ = cube(path)
     ids = [j-1 for tri in triangles for j in tri]
     rows = [tuple(x*.001 for x in points[i]) for i in ids]
-    dx = [4.85e-6*(p[0]/.01) + (7.6e-8 if peak and p == (.01, 0., .01) else 0.) for p in rows]
+    dx = [end_displacement*(p[0]/.01) + (7.6e-8 if peak and p == (.01, 0., .01) else 0.) for p in rows]
     text = ["# vtk DataFile Version 2.3", "Results.vtk", "ASCII", "DATASET UNSTRUCTURED_GRID",
             "POINTS 576 double"]
     text += [f"{p[0]+scale*d} {p[1]} {p[2]}" for p, d in zip(rows, dx)]

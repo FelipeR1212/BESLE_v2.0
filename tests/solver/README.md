@@ -425,3 +425,32 @@ linear elastic clamped cube. Verification checks equilibrium, tractions, the
 clamp, virtual work, elastic energies and the endpoints without refitting.
 These bounds do not apply to the mean over VTK rows or to the peak. The
 historical sample check and H8 area check remain separate.
+
+### Fixed-reference interval diagnostics
+
+Run these offline from a checkout with Python and NumPy. They read saved VTK
+files and print JSON. They do not run BESLE, edit a result or alter acceptance.
+
+```sh
+python3 tests/solver/reference_intervals.py p2 P2A/Results/Results.vtk
+python3 tests/solver/reference_intervals.py p0 past-fast/Results standard/Results
+```
+
+For P2 the checker freezes the 144 original face rows. It bounds the mean
+of all candidate axial displacements within the component limits of this
+specific VTK. The endpoints allow each row to move independently. A gap
+to the guide rules out matching both under those assumptions. This is not
+a continuum bound or an inference about the original sampling procedure.
+
+For P0 supply two complete 200-step folders, each beside its two-rank
+`BESLE.nml` (or `BESLE-used.nml` for a `modified-results` folder).
+Check the provenance of the mesh and material separately. For each
+directional failure with values x and y, the checker subtracts both allowed
+radii from |x − y| using rational arithmetic on the binary64 inputs.
+A positive gap means that no single value could match both references
+at that position. A zero gap counts as contact. Overlap alone cannot
+establish that either result is correct or that the relative L2 test passes.
+
+Exit status 1 indicates that the original P2 mean or at least one directional
+P0 step failed, even if every reported interval overlaps. Invalid inputs
+raise an error. The test suite runs with `python3 -m unittest discover -s tests/solver`.

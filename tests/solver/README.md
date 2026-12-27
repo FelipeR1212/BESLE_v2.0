@@ -555,3 +555,54 @@ both rebuilds, recorder effects and the change of local equations. Terms
 can cancel. The original local systems were never recorded. A residual
 or a discrepancy in a rebuilt inverse alone cannot identify the cause
 of every archived mismatch. Retain multiplicities in the count column.
+
+## P2 native Linux and Windows comparison
+
+Use Python 3.12 and NumPy from the repository root. The audit reads five
+untouched GitHub Actions archives from one directory. Prefix each artifact
+name with its numeric ID and a hyphen, and keep the .zip extension. The
+SHA-256 values are pinned in `p2_native_check.py`. The output must be new.
+
+```sh
+python3 tests/solver/p2_native_check.py data p2-output
+python3 tests/solver/p2_envelope.py path/to/P2A/Results/Results.vtk
+```
+
+| Run | Archive |
+| --- | --- |
+| [52157553416](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52157553416) | 17994833481-p2-native-linux.zip |
+| [52157553416](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52157553416) | 17994919731-p2-native-windows.zip |
+| [52158070737](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52158070737) | 17995546656-p2-isolation-linux.zip |
+| [52074328003](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52074328003) | 17961284940-besle-2.1.1-windows-x64.zip |
+| [51970640192](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/51970640192) | 17920797049-p2-published.zip |
+
+The first two runs use revisions e35d90f and d17fbfb on the separate
+validation/p2-native-d6550fd branch. They record 77 simulations, including
+repeated cases. Linux 2.0.1 uses its Fortran configuration module with
+the P1/P2 inputs. The strict build is repeated as the baseline. The other
+three disposable builds change displacement averaging at constrained
+vertices, normal orientation in static recovery, or both. The Windows
+program keeps its production source. There are six archived installer
+cases and four older transient controls. The rc1 eight-rank failure
+produced no VTK and is documented in origin.json.
+
+Check results in summary.json after a completed run. The pinned data
+give exit status 1 because the six installed face means miss the guide
+and some pairs intentionally compare different algorithms. Invalid input
+raises an error. The P1 checks in p1.csv are mean controls only. Each row
+of pairs.csv compares all VTK fields using the existing component and
+global L2 limits. For quarter turns, the vectors, deformed points and
+symmetric tensors are first returned to the original frame. Sample
+positions in samples.csv remain in the actual frame of each run.
+
+The single-file check expects the supplied P2 mesh at unit plotting scale
+with a peak in the 4.926 micrometre rounding interval. It permits quarter
+turns about X and uses the original face at X = 10 mm. It retains every
+VTK row, including repetitions, for the guide. The largest possible
+equal-weight mean of n entries without replacement is the mean of the
+n largest values. The greatest mixed mean uses all copies of the peak
+and the next largest value. Binary64 displacements are converted to
+exact fractions before comparison. Both rounding endpoints are included
+conservatively. The weight bound applies to normalized nonnegative
+weights. These diagnostic bounds cannot identify the historical sampling
+method or change the acceptance rule.

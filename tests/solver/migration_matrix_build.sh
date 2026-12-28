@@ -60,9 +60,15 @@ cp "stage/current-stock$suffix" "build/bin/BESLE$suffix"
 restore_sources
 # Git for Windows can check out CRLF while MSYS2 git expects LF.
 # Compare to the original checkout byte for byte, then verify against Git.
-cmp stage/current.f90 "$src"
-cmp stage/current.cmake CMakeLists.txt
-cmp stage/old.f90 "reference-phase2/$src"
-cmp stage/original.cmake reference-phase2/CMakeLists.txt
+python3 - <<'CHECK'
+from pathlib import Path
+for folder, prior, cmake in (('.', 'current.f90', 'current.cmake'),
+                             ('reference-phase2', 'old.f90', 'original.cmake')):
+    for original, working in ((prior, 'BESLE_ROOT/src/Response_S_S.f90'), (cmake, 'CMakeLists.txt')):
+        path = Path(folder)/working
+        if path.read_bytes() != (Path('stage')/original).read_bytes():
+            raise ValueError('Checkout restoration failed for ' + str(path))
+        print('Restored original bytes for', path)
+CHECK
 git diff --ignore-cr-at-eol --exit-code -- "$src" CMakeLists.txt
 git -C reference-phase2 diff --ignore-cr-at-eol --exit-code -- "$src" CMakeLists.txt

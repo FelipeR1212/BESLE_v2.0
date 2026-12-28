@@ -5,6 +5,7 @@ test "$(git -C reference-phase2 rev-parse HEAD)" = 3342582616c78ac9d42b4309bcf41
 out=validation/lab
 mkdir -p "$out" stage
 src=BESLE_ROOT/src/Response_S_S.f90
+cp CMakeLists.txt stage/current.cmake
 cp "$src" stage/current.f90
 cp "reference-phase2/$src" stage/old.f90
 cp reference-phase2/CMakeLists.txt stage/original.cmake
@@ -57,5 +58,11 @@ for base in fast strict current; do
 done
 cp "stage/current-stock$suffix" "build/bin/BESLE$suffix"
 restore_sources
-git diff --exit-code -- "$src" CMakeLists.txt
-git -C reference-phase2 diff --exit-code -- "$src" CMakeLists.txt
+# Git for Windows can check out CRLF while MSYS2 git expects LF.
+# Compare to the original checkout byte for byte, then verify against Git.
+cmp stage/current.f90 "$src"
+cmp stage/current.cmake CMakeLists.txt
+cmp stage/old.f90 "reference-phase2/$src"
+cmp stage/original.cmake reference-phase2/CMakeLists.txt
+git diff --ignore-cr-at-eol --exit-code -- "$src" CMakeLists.txt
+git -C reference-phase2 diff --ignore-cr-at-eol --exit-code -- "$src" CMakeLists.txt

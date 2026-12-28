@@ -1,0 +1,117 @@
+name: P0 postprocessor and arithmetic cross-over
+on:
+  push:
+    branches: [validation/p0-recovery-9d89be3]
+    paths:
+      - '.github/workflows/p0-module.yml'
+      - 'tests/solver/p0_module_trial.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  pair:
+    if: github.repository == 'FelipeR1212/BESLE_v2.0'
+    runs-on: windows-2022
+    timeout-minutes: 39
+    env:
+      TRIAL: ${{ matrix.trial }}
+    strategy:
+      fail-fast: false
+      matrix:
+        trial: [past, now]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install psutil==7.0.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: besle-2.1.1-windows-x64
+          path: past
+          run-id: 50131684950
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: besle-2.1.1-windows-x64
+          path: now
+          run-id: 52074328003
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/checkout@v4
+        with:
+          ref: f338c966fc9357b2915934f80e24dcbf901d646a
+          path: source-history
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f4357227fb406e251fdd1fa44f313f062b96928c
+          path: source-current
+          persist-credentials: false
+      - name: Install UCRT64 build toolchain
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+            python
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-gcc-fortran
+            mingw-w64-ucrt-x86_64-msmpi
+            mingw-w64-ucrt-x86_64-mumps
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+
+      - name: Compile three local modules against the same upstream solver objects
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          mkdir modules-trial rt-report
+          test "$(git -C source-history rev-parse HEAD)" = f338c966fc9357b2915934f80e24dcbf901d646a
+          test "$(git -C source-current rev-parse HEAD)" = f4357227fb406e251fdd1fa44f313f062b96928c
+          local_src=BESLE_ROOT/src/Response_S_S.f90
+          cp source-history/$local_src modules-trial/past.f90
+          cp source-current/$local_src modules-trial/now.f90
+          src=source-history
+          if [[ $TRIAL == now ]]; then src=source-current; fi
+          cp "$src/CMakeLists.txt" modules-trial/base.txt
+          pacman -Q | grep '^mingw-w64-ucrt-x86_64-' > rt-report/build-packages.txt
+          for build in original-fast original-strict current; do
+            cp modules-trial/base.txt "$src/CMakeLists.txt"
+            file=past
+            if [[ $build == current ]]; then file=now; fi
+            cp modules-trial/$file.f90 "$src/$local_src"
+            if [[ $TRIAL == past && $build != original-fast ]]; then
+              printf '\nset_property(SOURCE %s APPEND PROPERTY COMPILE_OPTIONS -fno-fast-math -ffp-contract=off)\n' "$local_src" >> "$src/CMakeLists.txt"
+            elif [[ $TRIAL == now && $build == original-fast ]]; then
+              printf '\nset_property(SOURCE %s APPEND PROPERTY COMPILE_OPTIONS -ffast-math)\n' "$local_src" >> "$src/CMakeLists.txt"
+            fi
+            cmake -S "$src" -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_Fortran_COMPILER=/ucrt64/bin/mpifort.exe -DCMAKE_PREFIX_PATH=/ucrt64 \
+              -DBESLE_BUILD_AUXILIARIES=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+            cmake --build build --parallel 2 --target BESLE
+            cp build/bin/BESLE.exe modules-trial/$build.exe
+            cp build/compile_commands.json rt-report/$build.json
+            cp "$src/CMakeLists.txt" rt-report/$build.cmake
+            cp "$src/$local_src" rt-report/$build.f90
+            (cd "$src/BESLE_ROOT/src"; sha256sum *.f90) > rt-report/$build.sources
+            (cd build/CMakeFiles/BESLE.dir/BESLE_ROOT/src; sha256sum *.obj) > rt-report/$build.objects
+            sha256sum modules-trial/$build.exe >> rt-report/binaries.sha256
+          done
+      - name: Compare packaged binaries and module variants with the same current DLLs
+        env:
+          HOST_KIND: ${{ runner.environment }}
+          MSMPI_PROGRESS_SPIN_LIMIT: '16'
+        run: python tests/solver/p0_module_trial.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: module-${{ matrix.trial }}
+          path: rt-report/
+          if-no-files-found: warn
+          retention-days: 21

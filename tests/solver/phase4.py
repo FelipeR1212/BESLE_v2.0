@@ -40,7 +40,7 @@ def write(path,obj):
     path.write_text(json.dumps(obj,indent=2,allow_nan=False)+"\n")
 
 
-def monitor(cmd,cwd,env,dest,binary,timeout,console="BESLE.log"):
+def monitor(cmd,cwd,env,dest,binary,timeout,console="BESLE.log",tracked=None):
     import psutil
     started=time.monotonic()
     detail={"binary":identity(binary),"samples":[],"modules":{},"rank_modules":{},
@@ -84,8 +84,12 @@ def monitor(cmd,cwd,env,dest,binary,timeout,console="BESLE.log"):
                             selected=[]
                             for mm in p.memory_maps():
                                 path=Path(mm.path)
-                                if (re.search("msmpi|libmpi[.]|openblas|mumps|scalapack|gfortran|libgomp",
-                                              path.name,re.I) and path.is_file()):
+                                if tracked is None:
+                                    keep = re.search("msmpi|libmpi[.]|openblas|mumps|scalapack|gfortran|libgomp",
+                                                     path.name,re.I)
+                                else:
+                                    keep = path.name.lower() in tracked
+                                if keep and path.is_file():
                                     key=str(path.resolve())
                                     if key not in detail["modules"]:
                                         detail["modules"][key]=identity(path)

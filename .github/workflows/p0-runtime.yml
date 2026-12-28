@@ -1,0 +1,55 @@
+name: P0 packaged numerical runtime controls
+on:
+  push:
+    branches: [validation/p0-runtime-174bc2c]
+    paths:
+      - '.github/workflows/p0-runtime.yml'
+      - 'tests/solver/p0_runtime_trial.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  pair:
+    if: github.repository == 'FelipeR1212/BESLE_v2.0'
+    runs-on: windows-2022
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        trial: [paired, past, now]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install psutil==7.0.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: besle-2.1.1-windows-x64
+          path: past
+          run-id: 50131684950
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: besle-2.1.1-windows-x64
+          path: now
+          run-id: 52074328003
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Compare disposable package copies on the same host
+        env:
+          HOST_KIND: ${{ runner.environment }}
+          TRIAL: ${{ matrix.trial }}
+          MSMPI_PROGRESS_SPIN_LIMIT: '16'
+        run: python tests/solver/p0_runtime_trial.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: runtime-${{ matrix.trial }}
+          path: rt-report/
+          if-no-files-found: warn
+          retention-days: 21

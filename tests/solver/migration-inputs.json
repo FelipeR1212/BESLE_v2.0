@@ -1,0 +1,26 @@
+{
+  "migration-linux": {
+    "name": "17919453614-migration-linux.zip",
+    "sha256": "f51d7e6622649e19586199eb140e04531a09540716c61ebdc6122c03989ffe3a",
+    "run": 51968098705,
+    "commit": "686a0d427374601f9c02bb6292afb0bd2d241ac3"
+  },
+  "migration-windows": {
+    "name": "17919338811-migration-windows.zip",
+    "sha256": "75146519c8600de8e7f0fa69e885e964d29672f507c7893d33dfac7570a10ca9",
+    "run": 51968098705,
+    "commit": "686a0d427374601f9c02bb6292afb0bd2d241ac3"
+  },
+  "local-windows": {
+    "name": "17986732806-local-windows.zip",
+    "sha256": "b019b46b3205672673226cbb150bb16e19896769c564bc00011e205ddaed9a99",
+    "run": 52136842458,
+    "commit": "6b3eb44e0f8641da422350acdd3eec5ab91d7576"
+  },
+  "local-linux": {
+    "name": "17985984655-local-linux.zip",
+    "sha256": "eb04383886e77789e741c9a9eaceeef3644c7bbc7fbc74c83f6986197b4cddd1",
+    "run": 52136842458,
+    "commit": "6b3eb44e0f8641da422350acdd3eec5ab91d7576"
+  }
+}

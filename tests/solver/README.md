@@ -836,3 +836,61 @@ the comparison radius. The split of the archival stress difference into
 strain and residual terms uses the archived stress radius for both terms.
 These checks diagnose consistency. They do not replace the acceptance
 reference or establish physical accuracy of the entire solver.
+
+### First-step migration and local scaling controls
+
+Run the offline reader with Python 3.12, NumPy, SciPy and threadpoolctl.
+The directory must contain the two solver ZIPs from replay-109.json and the
+four original trace ZIPs from migration-inputs.json, with numeric prefixes.
+Use a fresh output directory. The basic command uses the local BLAS default.
+
+```sh
+python3 tests/solver/migration_factors.py data review
+```
+
+On compatible x86-64 hosts with AVX and a dynamic OpenBLAS build, add
+`--also-sandybridge` to repeat the local experiment with that kernel.
+The script checks the loaded backend in each worker. Expect exit 1 with
+summary.json for the four archived failures. An exception or a missing
+summary invalidates the run. No changes to any historical file, solver,
+user settings or acceptance checks are needed.
+
+* migrations.csv compares the archived VTKs using the existing comparator
+  and verifies the saved results independently. Six strict checks control
+  the migration job. All twelve are outside the installed 109 checks.
+  The matched columns use the corresponding math profile and legacy methods
+  on the current sources. They do not describe the current defaults.
+* inventory.csv identifies all 30 VTKs. The standard full-load job saved
+  stdout only, so its two OpenBLAS records are unavailable. dispatch.csv
+  compares the 50 MPa jobs with the same inputs and different dispatch.
+  Signed terms for failing automatic comparisons are in dispatch_terms.csv.
+* locations.csv groups identical rows at one undeformed vertex within a
+  region. The material split uses the actual zero-Poisson P0 stiffness.
+  paths_MPa.csv decomposes each archived change with signed exact fractions
+  before exporting. A bridge includes any mismatch to the instrumented
+  job. Only the two strict Linux failures have both endpoints identical
+  to the respective primary probe outputs.
+* The two trace runs use different host pairs. Each provides 12 batches
+  of 480 systems with three right-hand sides, two regional mass methods,
+  three loads/dispatch settings and two platforms. Of the 24 batches, 21
+  have distinct weights and equation data. See batches.json for hashes.
+  The primary record also includes the computed inverse. Both experiments
+  retain rational arithmetic through the projection, converting to binary64
+  once for comparison. The primary one checks a second kinematic derivation.
+* factors.csv and totals.csv report a local two-by-four experiment. The two
+  algorithms are DGETRF plus DGETRI with 15 work entries followed by an
+  ordered matrix product, and DGESV on all three right-hand sides.
+  The four scaling choices are none, normalization of the rows, scaling
+  of the stress columns, and both as in the current solver. Apply column
+  scaling first and convert the first six unknowns back to stress units.
+  Compare 1,440 rows by six stresses against the same rational reference
+  for each batch, with the original absolute and relative component
+  thresholds. Counts include duplicate rows and repeated input batches.
+  These are local stress diagnostics, independent of the full VTK decision.
+* inverse_check.csv uses a fixed mapping by case. It compares recorded
+  inverses from automatic jobs with local automatic dispatch and fixed
+  jobs with the optional Sandybridge worker. Byte equality is measured
+  separately from the maximum absolute error of projected stress. The
+  operating system listed for each trace is the source of its matrices.
+  The local worker does not execute a Windows binary or launch MPI.
+  Output counts can depend on the local library and CPU.

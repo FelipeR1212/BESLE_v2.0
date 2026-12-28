@@ -1,0 +1,15 @@
+{
+  "revision": "2f2e475cd97e87d1f46340568233a460169b3c07",
+  "jobs": {
+    "past": {
+      "name": "18023067687-module-past.zip",
+      "sha256": "d2c68ece79c5fa134259389a33fadcf11307f4ac3da4a9585885ccb1f89bf69e",
+      "run": 52227171628
+    },
+    "now": {
+      "name": "18021634143-module-now.zip",
+      "sha256": "69b6dacbcf5da12b804defda569414893848c944de085ad9528e27a32cfc8af1",
+      "run": 52227171628
+    }
+  }
+}

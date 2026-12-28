@@ -79,14 +79,14 @@ def get_series(z, label, row, seen):
     return seen[key]
 
 
-def check_packages(d, inventory):
+def check_packages(d, inventory, lab=LAB):
     systems = []
     for product in PRODUCTS:
         info = d['packages'][product]
         h = info['host']
         dlls = {f['name'].lower(): f['sha256'] for f in h['packaged_dlls']}
         exigir((info['version'], info['installer'], h['binary']['sha256']) == SETUPS[product]
-               and h['commit'] == LAB and h['system'].startswith('Windows') and info['removed'] is True
+               and h['commit'] == lab and h['system'].startswith('Windows') and info['removed'] is True
                and len(dlls) == len(h['packaged_dlls']) == 20
                and {**dlls, 'besle.exe': h['binary']['sha256']} == inventory[product], 'Installed files')
         systems.append({k: h[k] for k in ('cpu', 'system', 'mpi', 'msmpi', 'msmpi_version')})

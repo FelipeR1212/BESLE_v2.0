@@ -762,3 +762,77 @@ are zero for the current runs. The union does not count a repeated
 position twice across host pairs. These are observations on particular
 hosts and options. Neither the CPU alone nor a unique source change
 can be identified as the cause from these comparisons.
+
+### P0 stress-module cross-over
+
+The [Windows Server trials](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52227171628)
+check the local postprocessor separately from changes elsewhere in the
+solver. They used temporary builds and the unmodified archived installers.
+For an offline replay with Python 3.12 and NumPy, put the two ZIPs listed
+in [p0-module-data.json](p0-module-data.json) and the archive and candidate
+from [desktop-artifacts.json](desktop-artifacts.json) in one directory.
+Retain the numeric prefixes and supply a new output directory.
+
+```sh
+python3 tests/solver/p0_module_check.py data review
+```
+
+The command returns 1 for these pinned numerical discrepancies and writes
+summary.json last. Exceptions or a missing summary invalidate the replay.
+The standard acceptance checks remain unchanged.
+
+| Job | Solver surrounding the module | CPU | Other unchanged object files |
+| --- | --- | --- | --- |
+| past | f338c96 | Intel Xeon Platinum 8573C | 20 |
+| now | f435722 | AMD EPYC 9V45 | 21 |
+
+Both hosts selected Cooperlake. Each job used two MPI ranks and current
+packaged DLLs for all six runs. Within a job, compare the following steps.
+
+1. The two shipped executables anchor the trial to the installer outputs.
+2. Compare original-fast and original-strict to change the arithmetic
+   settings of the original Response_S_S.f90 alone. In the past job the
+   strict override also disables contraction. In the now job contraction
+   is already disabled for both variants.
+3. Compare original-strict and current-inverse to change the local source
+   with the same arithmetic settings and the inverse method.
+4. Compare current-inverse and current-balanced to change only the stress
+   method, using the same executable, inputs and regional mass method.
+
+The reader checks the SHA-256 digests of the original ZIPs and all new
+outputs, the three build recipes per host, compile commands, object hashes,
+observed DLLs on both ranks, inputs, logs and methods. The source manifest
+pins the normalized CMake and module bytes. For the other Fortran sources
+it pins the hash of a sorted JSON mapping from filename to SHA-256 of
+file bytes, allowing either LF or CRLF checkout line endings.
+
+The past job matched the historical 200 VTKs byte for byte in the
+shipped-past and original-fast cases. Only the local method comparison
+reproduced the same 68 out-of-tolerance positions across the five steps
+in that job's sequence of individual changes. The largest relative deviation
+of the signed method change from the signed archive-to-candidate change
+was below 0.00189 at those positions. See method_relative_gap in sites.csv.
+The now job's method comparison had 83 violations, including 57 of those
+positions. Host and upstream revision both vary between jobs. Neither
+can be singled out from a comparison of the two jobs.
+
+Both method comparisons kept all 864,000 displacement entries unchanged.
+The balanced series on each host passed the 200-step comparisons against
+the installed candidate within the existing limits. The independent
+archive-to-candidate check continues to fail at steps 1, 13, 78, 79 and 172.
+
+Read positions.json for the exact step, one-based row and component of
+each stress violation. In summary.json, shared, missing and extra refer
+to that set relative to the archive-to-candidate comparison. In sites.csv
+the seven signed differences along each path telescope between those
+endpoints using exact fractions of the stored binary64 values. The
+bridge terms can include multiple changes. Only the three local contrasts
+above isolate a single change of settings, source or method within a job.
+
+The constitutive check applies only to the supplied material at zero
+Poisson ratio. It compares the stress in MPa to 200000 times the tensor
+strain for all six components. It uses each series' own stress to form
+the comparison radius. The split of the archival stress difference into
+strain and residual terms uses the archived stress radius for both terms.
+These checks diagnose consistency. They do not replace the acceptance
+reference or establish physical accuracy of the entire solver.

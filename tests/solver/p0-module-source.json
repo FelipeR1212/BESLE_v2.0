@@ -1,0 +1,16 @@
+{
+  "past": {
+    "commit": "f338c966fc9357b2915934f80e24dcbf901d646a",
+    "cmake": "20832eeee20f4d144394c0004600d46ed43eb3ed5a9f630cc0d8c190955c1648",
+    "local": "bbe7362f7b87e13d2a8ff16d9bd8e0f75088beb89b0cbddcc2abae6f02baffc5",
+    "lf": "c8ccb2461d81e33773d241379882943665720ef5340c72aa777437e5e0453d7a",
+    "crlf": "5c697dffbe28c871427f6d8a49cd7d551dcc0660bfe253b747a17a389ce47794"
+  },
+  "now": {
+    "commit": "f4357227fb406e251fdd1fa44f313f062b96928c",
+    "cmake": "45a2befd2db8dfc535c5fbf4161b091962cc8a1abe50b6947adc036a5feb13b1",
+    "local": "d6a49843af64a0c13366535b55549ed0579f8f49aa1ec5cbc1acff52add3e84b",
+    "lf": "eaf7cf91abc746733fdb605c245d3224d176ae4bbbc36f71dd25a0e515f116ae",
+    "crlf": "0ae79ec9758e43a9b2233dfae1cb611d12ff377aa613552f6fd1a7c772baf646"
+  }
+}

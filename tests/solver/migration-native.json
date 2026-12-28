@@ -1,0 +1,21 @@
+{
+  "run": 52390326961,
+  "artifacts": {
+    "windows": {
+      "name": "18090331406-migration-windows.zip",
+      "sha256": "f09e094eb6be87b2cd74ab861666d72f7e2fb7e4f3aadafcb5cd20bef90d1dca",
+      "commit": "e9b81cdbc89313e773d3eeff5139fb77c3b4aa1e"
+    },
+    "linux": {
+      "name": "18088454195-migration-linux.zip",
+      "sha256": "77433de9e85a0b0c863b885f2a2b94862f64bcb079e9d067bdc7f30a882060ce",
+      "commit": "e9b81cdbc89313e773d3eeff5139fb77c3b4aa1e"
+    }
+  },
+  "previous_linux": {
+    "run": 52389215080,
+    "name": "18087489470-migration-linux.zip",
+    "sha256": "cef8987c148edf75591907cbf2951f8bd65968db33e2488161ba600d97eb0031",
+    "commit": "84e059f67c68cf762e58bfdb32ad2c7112735cb4"
+  }
+}

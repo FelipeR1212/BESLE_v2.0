@@ -894,3 +894,74 @@ user settings or acceptance checks are needed.
   operating system listed for each trace is the source of its matrices.
   The local worker does not execute a Windows binary or launch MPI.
   Output counts can depend on the local library and CPU.
+
+### Native first-step controls on Linux and Windows Server
+
+The [isolated workflow](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52390326961)
+rebuilds the historical solver at 3342582 with its fast and strict options
+and the candidate with its existing options. For each build it retains
+both the original executable and one instrumented executable. Only
+Response_S_S.f90 is replaced in the instrumented builds. Its compilation
+uses strict arithmetic, including in the historical fast build.
+The latter transition can therefore change both code and compiler options.
+The [initial Linux job](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52389215080)
+is kept separate. The Windows job in that first run stopped at a line-ending
+check before the numerical trials. The second attempt lacked the cmp
+utility on Windows. The corrected script uses Python to compare restored
+files byte for byte against copies of the original checkout.
+
+For an offline check with Python 3.12 and NumPy, put the ZIPs listed in
+migration-native.json and the two solver ZIPs from replay-109.json in one
+directory. Keep their numeric prefixes. The output directory must be new.
+
+```sh
+python3 tests/solver/migration_native.py data native-review
+```
+
+Each job runs 72 single-step cases with two MPI ranks. The current solver
+uses two regional mass methods. Together with the two historical builds
+these give four groups. The three loading and OpenBLAS settings each run
+six variants per group. Stock and legacy anchor the comparison. Four
+traced methods then change only the local stress calculation, using the
+same instrumented binary within each group.
+
+The reader checks archive digests, object inventories, compilation flags,
+both ranks, BLAS library hashes, VTK geometry, input files, logs, and the
+byte identity of the local equations and weights across the four methods.
+It reconstructs the stress reference by two rational methods using the
+recorded systems. Duplicate systems within a job can share a reference.
+The native projection is checked against the saved VTK. Rows labelled
+stock and legacy in the accuracy tables use the group's reference for
+context. Only the four instrumented methods have recorded local equations.
+
+Read the migration tables for the archived decisions, their reproduction
+with newly built executables, and the comparison after applying the
+balanced module to the historical build. The shared, missing and extra
+columns compare sets of field, row and component positions. A numerical
+pass and a byte match are separate properties. The tables in initial/
+are the first Linux job. The summary keeps all historical failures, even
+when the balanced comparisons succeed. Expect exit 1 with summary.json.
+An exception or an absent summary means the verification is incomplete.
+These runs do not approve a release or replace a Windows 11 desktop test.
+
+The contributions tables split the signed change in each affected VTK
+entry using rational arithmetic on the stored values. For stress the unit
+is MPa. Read each path from the archive through the historical rebuild,
+the module and compiler switch, instrumentation, scaling at fixed inversion,
+the solution method at fixed scaling, remaining differences to the current
+stock executable, and the current archive. The first and last terms expose
+any difference from the original hosts. Only the two method steps compare
+recorded identical inputs in the same executable.
+
+In the pinned main run, the two unmodified executables passed 6 of the
+12 comparisons. The archived pair passed 8 of 12. All 12 previously
+failing field positions recurred. Six additional positions were recorded
+in the two Windows automatic half-load comparisons at the same region-7
+vertex. The archived Windows logs report Zen and the new logs report
+Cooperlake. Several host properties can differ between runs. The current
+stock solver stayed within the original tolerances against its archived
+outputs in every case. The older solver with the balanced recovery module
+passed all 12 comparisons against the current stock solver.
+Each scaled method had zero pointwise excesses against the local rational
+reference across 207,360 stress entries. These controls preserve all
+archived decisions and count repeated VTK rows.

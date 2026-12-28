@@ -1,0 +1,20 @@
+{
+  "past": {
+    "name": "18022850078-runtime-past.zip",
+    "sha256": "3ae6de4f32eb24339128c689bea15ab53f1106da17b805655ba1b5cf962398c9",
+    "run": 52224744793,
+    "commit": "3d7c79ee84977df3253b127e12d91ae1d597b2ff"
+  },
+  "now": {
+    "name": "18022371934-runtime-now.zip",
+    "sha256": "7ceb7c45c3eb1e55b1f15d69eff5b3d5000fb7e8546c5cd91720275126ba390a",
+    "run": 52224744793,
+    "commit": "3d7c79ee84977df3253b127e12d91ae1d597b2ff"
+  },
+  "paired": {
+    "name": "18022361411-runtime-paired.zip",
+    "sha256": "fe3b340cb5a5def52e8795fb888e854b87e377c77c6c7f32299979acc7ccea61",
+    "run": 52224744793,
+    "commit": "3d7c79ee84977df3253b127e12d91ae1d597b2ff"
+  }
+}

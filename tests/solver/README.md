@@ -678,3 +678,87 @@ intervals are disjoint. No interval test changes the original criterion.
 The pinned comparison returns 1 with complete results for discrepancies.
 Missing or malformed inputs raise errors. These experiments do not
 reenact the original machine state or verify a Windows 11 x64 desktop.
+
+### P0 dependency checks and numerical replay
+
+Use Python 3.12 with NumPy. Supply the original Actions ZIPs directly,
+prefixed by their artifact ID and a dash as in the manifests. The SHA-256
+checks run before analysis. Each output folder must be new.
+
+```sh
+python3 tests/solver/p0_runtime_check.py data runtime
+python3 tests/solver/p0_runtime_check.py data extended --previous earlier
+python3 tests/solver/replay_109.py data gate
+```
+
+The first command needs the archive and candidate from
+[desktop-artifacts.json](desktop-artifacts.json), plus all three files from
+[p0-runtime.json](p0-runtime.json). The
+[Windows Server 2022 experiment](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52224744793)
+used isolated copies on temporary runners. Each of the two installed
+executables runs once with its own DLLs, five times with one file changed
+and once with the other bundle, all on a fixed Sandybridge kernel. The
+separate paired job runs both executables with both bundles on a single
+host with automatic CPU dispatch. It also runs the current binary with
+the previous mass and stress methods for both bundles. These controls
+leave the distributed installer and default numerical methods unchanged.
+
+For each of the 20 runs the recorder checks both MPI processes and hashes
+all 200 outputs. Space is saved only when the entire hash map equals a
+previous series within that job. The offline check rejects unmatched
+references, extra files, wrong options and mismatches in sampled DLL paths
+or digests. Swapping a file does not establish that it was loaded.
+See `observed_on_both` in summary.json and the per-run lists in sources.json.
+The primary archive-to-candidate comparison stays separate from all
+diagnostic comparisons. The two fixed-kernel jobs may have different CPUs.
+
+The optional second command adds the four original `pair-*` archives in
+`earlier/` from [run 52162688820](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52162688820).
+The additional 12 comparisons pair three runs for each combination of
+executable and dispatch policy. Compare the reported processor models
+before interpreting cross-host results. The earlier monitor sampled
+fewer runtime libraries.
+
+The third command needs only the two installer ZIPs and the four ZIPs in
+[replay-109.json](replay-109.json). Allow about 3 GB of temporary space.
+The [solver outputs](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52074327977)
+come from f435722. The [50-step General outputs](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52053776582)
+come from 13160f1. These revisions have the same BESLE_ROOT tree
+`0278f5b181ee031cf4c67a2566d63d882834ed03`. This is a replay of archived
+outputs, with no solver runs. Read the original 109 checks in acceptance.json.
+The 12 migration checks in migrations.json include six strict comparisons.
+They are separate from those 109 checks. The workflow uses the strict
+subset to decide the migration job. The earlier automatic dispatch is
+diagnostic. See sites.json for one-based VTK rows grouped by step, region
+vertex and tensor component. Stresses and constitutive residuals are in
+MPa for this material only. Grouping preserves every original violation.
+
+All three commands return 1 on numerical discrepancies in the pinned
+data. A traceback or missing summary invalidates the analysis. Only the
+original acceptance procedure determines the numerical gate.
+
+For this dataset, all 15 library-only comparisons were byte-identical
+over 200 steps. Both processes showed the changed GCC, Fortran, OpenMP
+and quadmath DLLs. The monitor did not observe libstdc++-6.dll. On the
+same AMD EPYC 9V74 host the two executables passed 194 of 200 comparisons
+with either dependency set. Switching the two algorithms in the current
+binary to the old settings did not reproduce the old executable.
+
+The automatic dispatch runs used EPYC 7763, Xeon 8573C and EPYC 9V74.
+The fixed dispatch sets used the first two processors plus EPYC 9V74
+for the older program or Xeon 8370C for the current program. Each of
+the three automatic comparisons of the current binary passed all 200
+steps within tolerance. Its three fixed-kernel comparisons were also
+byte-identical. The original archive-to-candidate result remains 195
+of 200, with 68 stress differences across five steps.
+
+In intervals.json each position is a step, one-based VTK row and stress
+component. A positive gap is computed using rational arithmetic on the
+stored binary64 numbers, including the two tolerance constants. It
+means a single number cannot satisfy both reference intervals there.
+Counting the union over the three host pairs gives 60 such positions
+for the old automatic runs and 29 for the old fixed runs. Both counts
+are zero for the current runs. The union does not count a repeated
+position twice across host pairs. These are observations on particular
+hosts and options. Neither the CPU alone nor a unique source change
+can be identified as the cause from these comparisons.

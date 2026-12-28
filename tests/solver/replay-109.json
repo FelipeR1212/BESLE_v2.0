@@ -1,0 +1,26 @@
+{
+  "solver-linux": {
+    "name": "17962450677-solver-linux.zip",
+    "sha256": "e382694eccbba2256fb9c265df5e7cfe17265f0b2beec800f30bcdd946443278",
+    "run": 52074327977,
+    "commit": "f4357227fb406e251fdd1fa44f313f062b96928c"
+  },
+  "solver-windows": {
+    "name": "17962078149-solver-windows.zip",
+    "sha256": "77484a47f4f33da0bad19bfa7d98eaa03821a0526d431b1bd09669de3ddd89ad",
+    "run": 52074327977,
+    "commit": "f4357227fb406e251fdd1fa44f313f062b96928c"
+  },
+  "general-windows": {
+    "name": "17954285614-general-windows.zip",
+    "sha256": "25f4a0a8d835d530b36bf910dd93f131f3e054a987b739441022d34460cc6ac5",
+    "run": 52053776582,
+    "commit": "13160f1165a06ae9dcb019903ef1b9b22182afeb"
+  },
+  "general-linux": {
+    "name": "17953573998-general-linux.zip",
+    "sha256": "4796156c54cb37b6d9275cfed5dad177d58af48c5dc31f4a143c18aa9c616960",
+    "run": 52053776582,
+    "commit": "13160f1165a06ae9dcb019903ef1b9b22182afeb"
+  }
+}

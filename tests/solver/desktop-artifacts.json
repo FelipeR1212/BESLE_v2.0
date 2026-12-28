@@ -1,0 +1,56 @@
+{
+  "server1": {
+    "name": "17997346022-server-rehearsal.zip",
+    "sha256": "e3597449b6f269c691a5d321eae924da7d404bc16063585f93f19eed05be472c",
+    "run": 52162480721,
+    "commit": "f48251f6016aca9e7a6c66601567486f84af25b1"
+  },
+  "server2": {
+    "name": "17996639075-server-rehearsal.zip",
+    "sha256": "4919703ab6b1fcb82aaf7618707f54e3c9a2ffb179e2c6b215bcab1bd8e4fea8",
+    "run": 52162688713,
+    "commit": "6e85800d1228df4bdd89c2a5a29de71cf3856181"
+  },
+  "past/now": {
+    "name": "17998395326-pair-past-current.zip",
+    "sha256": "629fdfec12c2c1d10e2706db622d644485353c7671ce44921a7ddf823a331009",
+    "run": 52162688820,
+    "commit": "6e85800d1228df4bdd89c2a5a29de71cf3856181"
+  },
+  "now/past": {
+    "name": "17998095432-pair-now-history.zip",
+    "sha256": "7e3eeccfba92af67a50cc30f09e356c6b752355fc3baa408dc77e4d0b1b9d37b",
+    "run": 52162688820,
+    "commit": "6e85800d1228df4bdd89c2a5a29de71cf3856181"
+  },
+  "past/past": {
+    "name": "17997562313-pair-past-history.zip",
+    "sha256": "8e1bac670df976961056e9dff50079b3e0403b8116a72e58e9b852ec0b6238b4",
+    "run": 52162688820,
+    "commit": "6e85800d1228df4bdd89c2a5a29de71cf3856181"
+  },
+  "now/now": {
+    "name": "17997474018-pair-now-current.zip",
+    "sha256": "aaaa4df257c8d93be17a278834de31f26d4f89d2a3d676b9851873ddcb9ca443",
+    "run": 52162688820,
+    "commit": "6e85800d1228df4bdd89c2a5a29de71cf3856181"
+  },
+  "arm": {
+    "name": "17962233872-windows11-arm64.zip",
+    "sha256": "7bdac73795f5a216c9970992b10619ad95694268c20e7885440b5bc47349d87a",
+    "run": 52074328003,
+    "commit": "f4357227fb406e251fdd1fa44f313f062b96928c"
+  },
+  "candidate": {
+    "name": "17961284940-besle-2.1.1-windows-x64.zip",
+    "sha256": "1f72af401d2fc279988c963ae314cc4b7f71870d02f9cdff6f8c7b2addcc6ddf",
+    "run": 52074328003,
+    "commit": "f4357227fb406e251fdd1fa44f313f062b96928c"
+  },
+  "archive": {
+    "name": "17153032615-besle-2.1.1-windows-x64.zip",
+    "sha256": "09d528ac78dd52a4a51d3615c60c51a0cfb21ae05b8e711a6e89378de015fd80",
+    "run": 50131684950,
+    "commit": "f338c966fc9357b2915934f80e24dcbf901d646a"
+  }
+}

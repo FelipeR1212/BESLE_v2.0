@@ -606,3 +606,75 @@ exact fractions before comparison. Both rounding endpoints are included
 conservatively. The weight bound applies to normalized nonnegative
 weights. These diagnostic bounds cannot identify the historical sampling
 method or change the acceptance rule.
+
+## Windows 11 desktop trial and installed P0 programs
+
+The desktop test uses the original f435722 setup executable from
+[run 52074328003](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52074328003).
+Keep Desktop-Test.ps1, Validate-BESLE.ps1, desktop-package.json and the five
+config files with that installer. Run only on an authorized clean desktop.
+It installs and removes a test copy, retains Microsoft MPI and preserves
+the generated projects. Do not use the hosted switch on a client.
+
+To check the resulting evidence offline with Python 3.12, use
+
+```sh
+python3 tests/solver/desktop_evidence.py Resultado_BESLE.zip
+python3 tests/solver/desktop_evidence.py --hosted server-rehearsal.zip
+```
+
+The first mode requires Windows 11 x64, 64-bit PowerShell and confirmation
+of both shortcuts. The second checks server data and cannot grant desktop
+status. The reader cross-checks the effective loads, numerical profiles,
+two MPI processes, 600 step digests and pre/post-uninstall inventories.
+It validates internal consistency only. A desktop archive can contain local
+paths. Inspect it before sharing. Keep raw project files on the host.
+
+To compare the installed P0 programs offline, keep the nine original ZIPs
+under their names in desktop-artifacts.json. Use Python 3.12 and NumPy.
+
+```sh
+python3 tests/solver/p0_installer_check.py path/to/raw new-output-directory
+python3 -m unittest discover -s tests/solver
+```
+
+The code expects these inputs, including their archived run IDs and SHA-256
+values. The two server rehearsals are [52162480721](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52162480721)
+and [52162688713](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52162688713).
+The [paired experiment](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52162688820)
+uses the unmodified installed executables on validation/desktop-f435722.
+The first part of each three-part label identifies the installation order
+on the host. The past-first host was AMD and the now-first host was Intel.
+These two factors are confounded. The second part identifies the past
+f338c96 or current f435722 package. The last part denotes the run.
+
+| Run | Recovery | Regional mass | OpenBLAS |
+| --- | --- | --- | --- |
+| native, repeat | package default | package default | automatic |
+| fixed | package default | package default | Sandybridge |
+| legacy | legacy | inverse | automatic |
+| stress | balanced | inverse | automatic |
+| mass | legacy | ordered | automatic |
+
+The last three runs are controls on the current executable only. The
+installed Fortran and OpenMP runtime DLLs differ between the two packages.
+Each loaded DLL is checked against its own package. A between-package
+difference cannot be attributed to a source change alone.
+
+The 26 series include two archived endpoints, 18 directly invoked series
+and six runs via generated Windows helpers. Both server full-load series
+are compared only with each other. The other series use half load.
+See steps.csv and summary.json for 67 directional comparisons. The original
+gate remains archive vs candidate. The historical executable reproduced
+the archived 200 files byte for byte on the Intel host. The current
+executable passed all 200 cross-host comparisons but still differs from
+the historical archive at 68 stress entries across five steps.
+
+The two orders of changing recovery and mass sum to the same observed
+difference at every entry in sites.csv. The check uses exact fractions
+of stored floating-point values. Counts in terms.json can overlap.
+In intervals.csv a positive gap means the two component tolerance
+intervals are disjoint. No interval test changes the original criterion.
+The pinned comparison returns 1 with complete results for discrepancies.
+Missing or malformed inputs raise errors. These experiments do not
+reenact the original machine state or verify a Windows 11 x64 desktop.

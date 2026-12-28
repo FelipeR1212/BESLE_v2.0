@@ -26,6 +26,7 @@ $zipOut = Join-Path $dest 'Resultado_BESLE.zip'
 [void](New-Item -ItemType Directory -Path $proof)
 $state = [ordered]@{ status='incomplete'; started_utc=[DateTime]::UtcNow.ToString('o')
     os=$os.Caption; build=$os.BuildNumber; cpu=$cpu.Name; windows11_native_x64=$native
+    architecture=[int]$cpu.Architecture; product_type=[int]$os.ProductType; ps64=[Environment]::Is64BitProcess
     hosted_test=[bool]$HostedTest; checks=@(); desktop_verified=$false }
 $program = Join-Path $env:ProgramFiles 'BESLE\2.1.1'
 $reg = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{4DBF269E-6E68-44B6-9374-EBD28FCA4485}_is1'
@@ -119,10 +120,33 @@ function Check-P0([string]$label,[string]$mode) {
         $profile.executable_sha256 -eq $pin.binary -and $profile.openblas_sha256 -eq $regression.openblas_sha256 -and
         @($profile.observed_kernels).Count -eq 1 -and $log -match 'TOTAL PROCESSING TIME' -and
         $log -notmatch 'MUMPS ERROR|BESLE ABORTED') "Perfil o registro incorrecto en $label."
+    Must ($profile.stress_recovery -eq 'balanced' -and $profile.drm_mass_solves -eq 10 -and
+        $profile.drm_ordered_solves -eq 10 -and $profile.observed_kernels[0] -and
+        $profile.openblas_sha256 -eq $pin.openblas) "Metodos numericos inesperados en $label."
     if ($mode -eq 'Reproducible') {
-        Must ($profile.observed_kernels[0] -eq 'Sandybridge' -and $profile.drm_mass_solves -eq 10 -and
-            $profile.stress_recovery -eq 'balanced') 'Perfil reproducible incompleto.'
-    } else { Must ($profile.drm_mass_solves -eq 0 -and $profile.stress_recovery -eq 'legacy') 'Perfil normal alterado.' }
+        Must ($profile.observed_kernels[0] -eq 'Sandybridge') 'Perfil reproducible incompleto.'
+    }
+    $steps = [regex]::Matches($log, 'STEP :\s*(\d+)')
+    Must ($steps.Count -eq 200 -and $log -match 'Active MPI processes:\s+2\b' -and
+        $log -match 'Steps scheduled:\s+200\b' -and $log -notmatch 'Message truncated') "Registro incompleto en $label."
+    for ($k=1; $k -le 200; $k++) {
+        Must ([int]$steps[$k-1].Groups[1].Value -eq $k) "Paso incorrecto en $label."
+    }
+    $params = Get-Content -LiteralPath (Join-Path $result 'run_parameters.txt') -Raw
+    $load = [regex]::Match($params, '(?i)\bBOX_FACE_2\s*=\s*([^,]+)')
+    Must ($load.Success -and $params -match '\bTIME_STEPS\s*=\s*200\b') "Parametros incompletos en $label."
+    $value = [double]::Parse(($load.Groups[1].Value -replace '[Dd]', 'E'), [Globalization.CultureInfo]::InvariantCulture)
+    $expected = if ($label -eq 'original') { 1e8 } else { 5e7 }
+    Must ($value -eq $expected) "Carga incorrecta en $label."
+    Copy-Item -LiteralPath (Join-Path $result 'run_parameters.txt') -Destination (Join-Path $proof "$label-parameters.txt")
+    Copy-Item -LiteralPath $used -Destination (Join-Path $proof "$label-used.nml")
+    if ($HostedTest) {
+        # Only the disposable CI run archives full fields for offline analysis.
+        $series = Join-Path $env:GITHUB_WORKSPACE "desktop-series\$label"
+        [void](New-Item -ItemType Directory -Path $series -Force)
+        Copy-Item -LiteralPath $result -Destination $series -Recurse
+        Copy-Item -LiteralPath $logPath,$used -Destination $series
+    }
     $files = @(Get-ChildItem -LiteralPath $result -File -Filter '*.vtk')
     Must ($files.Count -eq 200) "Se esperaban 200 VTK en $label."
     $manifest = @(foreach ($k in 1..200) {
@@ -132,7 +156,7 @@ function Check-P0([string]$label,[string]$mode) {
     })
     $manifest | Export-Csv -LiteralPath (Join-Path $proof "$label-vtk.csv") -NoTypeInformation -Encoding UTF8
     Copy-Item -LiteralPath $profilePath -Destination (Join-Path $proof "$label-profile.json")
-    $state[$label] = [ordered]@{dlls=@($ranks.Values); profile=$profile; steps=$manifest.Count; first=$manifest[0].sha256
+    $state[$label] = [ordered]@{load_pa=$value; dlls=@($ranks.Values); profile=$profile; steps=$manifest.Count; first=$manifest[0].sha256
         last=$manifest[199].sha256; nml=(Digest $used); log=(Digest $logPath); seconds=[math]::Round($watch.Elapsed.TotalSeconds,2)}
     Checked $label
 }
@@ -149,15 +173,20 @@ public static class TrialCpu {
 }
 '@
     Must ([TrialCpu]::IsProcessorFeaturePresent(39)) 'El perfil de prueba requiere AVX.'
-    $pin = Get-Content (Join-Path $here 'phase3.json') -Raw | ConvertFrom-Json
+    $pin = Get-Content (Join-Path $here 'desktop-package.json') -Raw | ConvertFrom-Json
     $setup = Join-Path $here 'BESLE-2.1.1-Windows-x64-Setup.exe'
-    Must ($pin.commit -eq 'e945c4c1062c01dccfafc5e0026174921086b386' -and $pin.installer -eq '0A6220AF0BF9E9D20009ABDB18EB40927D16F657D9FA4889F51A9B6A9951B64B' -and
-        $pin.binary -eq 'DBA4A758BD52A024D31B3308F9FFCD8D0A27E0FAED32BF85B1A7CAFD813E269D' -and $pin.launcher -eq '762D448BC3A8B5B63AAE3C7ECB227358AC3E9D571196922E11A4C5FD4C1A29FF' -and
-        (Digest $setup) -eq $pin.installer) 'El paquete no coincide con la revision probada.'
+    Must ($pin.commit -eq 'f4357227fb406e251fdd1fa44f313f062b96928c') 'Identidad incorrecta en commit.'
+    Must ($pin.installer -eq 'CCAAC8F6DB370ADF8DF9EF914D32F0166922878D708C22504ACB02D4E41D562C') 'Identidad incorrecta en installer.'
+    Must ($pin.binary -eq 'B9F2C66A115379C9E4E17EA732E41EF7420633BFAC7B4677CBA16CD1BB5BFB54') 'Identidad incorrecta en binary.'
+    Must ($pin.launcher -eq '38923F75A69FE84B3A4B443AE91E1EDB365C48F4EEFA84B34ADCDE0EEB7BFA38') 'Identidad incorrecta en launcher.'
+    Must ($pin.openblas -eq '4B5CBEE2ABA54A599A031023DCC0D99EBD24988954FE094CF59ED76C004781F6') 'Identidad incorrecta en openblas.'
+    Must ($pin.run -eq '52074328003') 'Identidad incorrecta en run.'
+    Must ($pin.artifact -eq '17961284940') 'Identidad incorrecta en artifact.'
+    Must ((Digest $setup) -eq $pin.installer) 'El instalador no coincide con la revision probada.'
     $state.package = $pin
     $state.mpi_before = Test-Path -LiteralPath $mpiexec
     Checked 'pinned_package'
-    foreach ($v in @('OPENBLAS_CORETYPE','BESLE_STRESS_RECOVERY','BESLE_DRM_MASS','BESLE_STATIC_SOLVER','BESLE_LOCAL_SHARED_CPU','BESLE_MAX_STEPS')) {
+    foreach ($v in @('OPENBLAS_CORETYPE','BESLE_STRESS_RECOVERY','BESLE_DRM_MASS','BESLE_STATIC_SOLVER','BESLE_LOCAL_SHARED_CPU','BESLE_MAX_STEPS','BESLE_CONFIG_FILE','BESLE_LAB_OPTION','BESLE_TRACE_ASSEMBLY','BESLE_FRONT_AUDIT')) {
         Remove-Item -LiteralPath "Env:\$v" -ErrorAction SilentlyContinue
     }
     Stage '2/8  Instalacion y accesos'
@@ -198,7 +227,10 @@ public static class TrialCpu {
     $regression = Get-Content -LiteralPath $jsons[0].FullName -Raw | ConvertFrom-Json
     Must ($ret -eq 0 -and $regression.status -eq 'regression_passed' -and $regression.checked_files -gt 0 -and
         $regression.windows11_native_x64 -eq $native -and $regression.binary_sha256 -eq $pin.binary) 'Fallo en las pruebas iniciales.'
-    $state.guide_p2_pass = $regression.cases.P2A.guide_mean_pass
+    Must ($regression.openblas_sha256 -eq $pin.openblas) 'OpenBLAS no corresponde al paquete.'
+    $state.guide_p2_pass = ($regression.cases.P2A.guide_mean_pass -eq $true -and
+        $regression.cases.P2B.guide_mean_pass -eq $true)
+    $state.p0_archive_checked = $false
     Checked 'quick_and_reference_cases'
     Stage '4/8  Proyecto con espacios y carga original'
     $project = Create-Project 'Caso con espacios'
@@ -212,6 +244,7 @@ public static class TrialCpu {
     Check-P0 'mitad' 'Reproducible'
     Must ($state.original.first -ne $state.mitad.first) 'El primer VTK no cambio al editar la carga.'
     Check-P0 'normal' 'Standard'
+    Must ($state.mitad.nml -eq $state.normal.nml -and $state.original.nml -ne $state.normal.nml) 'Configuracion incorrecta entre perfiles.'
     $archives = @(Get-ChildItem -LiteralPath (Join-Path $project 'history') -Directory)
     Must ($archives.Count -eq 2) 'Falta un historial.'
     foreach ($key in @('original','mitad')) {
@@ -350,7 +383,7 @@ public static class TrialCpu {
     Checked 'projects_preserved'
     $state.desktop_verified = [bool]$native
     $state.status = if ($HostedTest) { 'server_test_passed' } else { 'windows11_desktop_test_passed' }
-    Write-Host 'Prueba de instalacion y proyectos completada. El criterio historico P2 se informa aparte.'
+    Write-Host 'Prueba de instalacion y proyectos completada. Las referencias historicas P0 y P2 se evaluan por separado.'
 } catch {
     $state.status='failed'
     $state.line = $_.InvocationInfo.ScriptLineNumber

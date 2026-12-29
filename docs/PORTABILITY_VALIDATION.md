@@ -211,3 +211,26 @@ The regular full General workflow provides the physical field comparisons.
 The diagnostic runs only on manual dispatch or an assembly-pair marker
 in a development commit touching this test. No auxiliary tree is staged,
 installed, or used in a distribution.
+
+## Repeated build and offline verification on 22dfd46
+
+The [installer job](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52440874720)
+completed on Windows Server 2022. All 322 installed results met both
+numerical limits against f435722 when compared file by file. The auxiliary
+mesh was identical. The separate Windows 11 ARM64 probe stopped at the
+Microsoft MPI prerequisite without installing BESLE or running a simulation.
+Native Windows 11 x64 desktop acceptance remains open.
+
+All 109 decisions matched between the two reviews. Of these, 102 passed.
+The 200-step historical P0 check retained 68 stress differences at the
+same locations. The six P2 sample means were about 4.854815 micrometres.
+The historical criterion requires 4.926 micrometres within 0.5 percent.
+
+The [solver jobs](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52440874771)
+completed the Linux and Windows builds. The strict migration step failed
+three of six comparisons, separate from the 109 decisions. An optional
+Windows run forcing the Haswell kernel terminated during the MUMPS solve
+with code 0xc0000005. The default and fixed-kernel controls completed.
+The [browser checks](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52440874836)
+verified four downloads from recorded server trials. See the
+[replay instructions](../tests/solver/README.md#rebuild-audit-and-browser-output-on-22dfd46).

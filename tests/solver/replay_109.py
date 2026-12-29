@@ -88,7 +88,12 @@ def locations(root, migrations, gate):
 
 
 def execute(data, output):
-    spec = pins()
+    return replay(data, output, pins())
+
+
+def replay(data, output, spec):
+    """Apply the unchanged numerical gate to one complete set of six pinned ZIPs."""
+    exigir(spec.keys() == pins().keys(), 'Incomplete replay inputs')
     with TemporaryDirectory(prefix='besle-gate-') as tmp:
         root = Path(tmp)
         for label, item in spec.items():

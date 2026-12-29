@@ -1194,3 +1194,57 @@ Success exercises headless browser behavior on two stored datasets. It
 does not exercise a human interaction with the operating system dialog,
 the installation shortcuts or a physical Windows 11 x64 computer. The
 historical comparison outcomes and the 109 decisions are unchanged.
+
+### Rebuild audit and browser output on 22dfd46
+
+For an offline repeat, use Python 3.12 and NumPy. Put the original ZIPs in
+one directory with the exact numeric filename prefixes. Allow 3 GB of
+temporary space and use fresh output paths.
+
+| Evidence | Files |
+| --- | --- |
+| Solver and full General results | Four ZIPs from replay-109.json |
+| Installation and browser references | archive, candidate, server1 and server2 from desktop-artifacts.json |
+| Rebuild | solver-linux, solver-windows, candidate and windows11-arm64 from rebuild-22dfd46.json |
+| Browser evidence | Original browser-evidence ZIP from rebuild-22dfd46.json or the pinned five-JSON subset in desktop_portability.py |
+
+```sh
+python tests/solver/desktop_portability.py data VERIFICAR_BESLE.html portability.json
+python tests/solver/repeat_build.py data checks
+python -m unittest discover -s tests/solver
+```
+
+The first command uses the HTML shipped with the c2db755 desktop test.
+[The Windows browser run](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52440874836)
+built a file with a different SHA-256. Changing only the operating system
+byte of each of the 604 gzip headers from 3 to 10 in memory reproduces
+the Windows digest. The parser checks each inflated block, the program and
+the complete downloads for both browsers and both server datasets.
+
+The second command evaluates f435722 and 22dfd46 independently. It returns
+1 on these inputs because the original numerical failures remain. Require
+a complete checks/summary.json and both acceptance.json files. An exception
+or absent summary invalidates the check. The two runs re-use the same
+f338c96 historical reference and both 50-step General archives from 13160f1.
+The solver source tree is identical in 13160f1, f435722 and 22dfd46.
+The two installer files and installed solver binaries have distinct hashes.
+The original Windows desktop package remains pinned to f435722.
+
+Read files.csv for VTK comparisons by relative path. Only the dated folder
+of the launcher backup is matched by role. P0 and P2 are subsets of the
+installer results. The auxiliary mesh is compared byte for byte. A missing
+forced Haswell result stays missing. The code checks the failed process log,
+exit status and matching inputs for the completed Sandybridge run. This
+optional diagnostic ran on the standalone Windows solver job.
+
+Read kernels.csv for 60 first-step pairs, with both comparison directions
+and site details in kernel_sites.csv. Each group uses four recorded runs,
+two MPI ranks and 50 MPa. The automatic selection was Cooperlake on the
+original Linux job and the new Windows job. It was Zen on the original
+Windows job and the new Linux job. The fixed runs used Sandybridge.
+Methods baseline and baseline-strict used earlier sources. Methods
+fast-match and matched-strict ran the historical algorithms on current
+sources. Only current uses the default balanced stress recovery and
+ordered mass solves. There are six unordered pairs per selection and
+method. Pairs share data. These observations do not isolate CPU, library,
+host and compiler effects or certify an entire trajectory.

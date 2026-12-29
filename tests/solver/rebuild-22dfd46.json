@@ -1,0 +1,32 @@
+{
+  "solver-linux": {
+    "name": "18111513071-solver-linux.zip",
+    "sha256": "46e269e80b3b290fc6563987c704231cd77a73fb5a429c890079ab99dd61fc48",
+    "run": 52440874771,
+    "commit": "22dfd464978b5e5049ae0ac095dd4608f87ea6be"
+  },
+  "solver-windows": {
+    "name": "18111138518-solver-windows.zip",
+    "sha256": "7a254f3db322b216eb034cba309727b23fdc0ea2d1ca2902cab72fe72f884dc7",
+    "run": 52440874771,
+    "commit": "22dfd464978b5e5049ae0ac095dd4608f87ea6be"
+  },
+  "windows11-arm64": {
+    "name": "18112740160-windows11-arm64.zip",
+    "sha256": "c3ad506049838eb827368dcd90e932a25a5000baf4db311f416de80a96f9eda7",
+    "run": 52440874720,
+    "commit": "22dfd464978b5e5049ae0ac095dd4608f87ea6be"
+  },
+  "candidate": {
+    "name": "18112216270-besle-2.1.1-windows-x64.zip",
+    "sha256": "498f620718c040ab20c4fda61a08de612bff23d40d0178907c08ff8c53c7e716",
+    "run": 52440874720,
+    "commit": "22dfd464978b5e5049ae0ac095dd4608f87ea6be"
+  },
+  "browser-evidence": {
+    "name": "18109769606-browser-evidence.zip",
+    "sha256": "d6bbbf288a9dc38f1c2d146633f5c34f04b5e6ce882541776b42209ae431126b",
+    "run": 52440874836,
+    "commit": "22dfd464978b5e5049ae0ac095dd4608f87ea6be"
+  }
+}

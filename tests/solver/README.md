@@ -1248,3 +1248,87 @@ sources. Only current uses the default balanced stress recovery and
 ordered mass solves. There are six unordered pairs per selection and
 method. Pairs share data. These observations do not isolate CPU, library,
 host and compiler effects or certify an entire trajectory.
+
+### P0 kernel switches and the two stages of inversion
+
+Keep the original ZIP names, including their numeric prefixes. Put the
+archive and candidate from [desktop-artifacts.json](desktop-artifacts.json)
+and all five files from [p0-kernel-trials.json](p0-kernel-trials.json)
+under `data`. Both commands need fresh output directories. The first
+requires NumPy. The second also uses SciPy, threadpoolctl and an x86-64
+machine supporting AVX, AVX2, FMA3 and AVX512_SKX. The local run used
+Python 3.12, NumPy 2.3.5, SciPy 1.17.0 and OpenBLAS 0.3.30.
+
+```sh
+python3 tests/solver/p0_kernel_pairs.py data windows
+python3 tests/solver/p0_kernel_stages.py data local
+```
+
+**Windows records.** Expect exit 1 and a complete windows/native.json.
+The historical comparison still fails at steps 1, 13, 78, 79 and 172.
+The 68 stress entries represent 13 combinations of step, region-local
+vertex and tensor component. The reference side sets the tolerance for
+each pair. In pairs.csv, shared, absent and additional refer to sets of
+(step, VTK row, component) relative to those 68 entries. The relative L2
+limit applies to the full series. Step counts also test each step alone.
+
+* Each switch compares two 200-step series on one host with the same
+  executable, input, loaded libraries, two MPI ranks and one BLAS thread.
+  There are five switches per build. Requesting Zen when the automatic
+  choice was Zen tests repeatability separately. Keep the original
+  processor and kernel names in native.json. A matching kernel name
+  across two computers does not establish matching execution.
+* Under standard settings all five switches pass. Three pairs differ
+  at the byte level. With historical arithmetic and methods, switching
+  to Sandybridge on the same hosts gives 115, 115 and 153 excess entries.
+  Switching from Cooperlake to SkylakeX gives byte-identical files on
+  both hosts. The strict builds of both source versions using historical
+  methods also match byte for byte on each of the three hosts.
+* contrasts.csv compares automatic dispatch with Sandybridge at the 13
+  archived sites. paths.csv gives signed differences divided by the
+  archived tolerance, using the automatic runs only. The first six terms
+  from archive_to_history through standard_to_candidate sum to total.
+  Arithmetic on the earlier source followed by the strict source switch
+  gives the same sum as the first two internal terms. Likewise mass change
+  before stress recovery gives the same sum as recovery before mass change.
+  Each identity is checked with exact fractions before export. The earlier
+  fast build lacks the explicit contraction flag on the later fast build,
+  so source_fast includes that difference. Counts of large terms depend on
+  the order. There is no balanced fast build in this experiment.
+
+**Local replay.** The second command exits 0 on a completed experiment
+and writes local/summary.json. This has no effect on acceptance. The two
+instrumented historical rebuilds recorded 480 local systems at each of
+the five steps. The original installed reference did not record those
+matrices. The host labels a and b apply only within the trace run.
+
+* Each worker verifies its actual OpenBLAS kernel and thread count.
+  workers.json records hashes of inputs, libraries, LU factors, pivots
+  and outputs. One worker per kernel runs DGETRF. Each DGETRI worker
+  consumes all three saved factorizations with a workspace of 15 doubles.
+  identical.csv counts whole matching arrays per batch. Each element has
+  three right-hand sides. All 4,800 pivot vectors match across kernels.
+* fields.csv compares 33 calculations per batch with a rational solution
+  checked by a second kinematic construction. Inverse-exact-product uses
+  the nine kernel pairs and exact multiplication by the saved loads.
+  Applying each recorded Windows inverse also checks the integer-based
+  projection against the separate Fraction implementation. The remaining
+  24 controls use the eight methods of migration_factors.py per kernel,
+  including the ordered floating-point product for the inverse methods.
+  Interpolation and regional averaging stay exact until binary64 export.
+* For each method and kernel choice there are 86,400 scalar comparisons
+  including repeated rows, over two traces. The radius uses the local
+  exact stress rounded to binary64. Row and column scaling together give
+  zero excesses for both the inverse and direct methods on all kernels.
+  Unscaled DGESV has 92, 86 and 85 excesses for Sandybridge, Haswell and
+  SkylakeX. These comparisons use the same recorded inputs throughout.
+* In contrasts.csv, change the indicated stage from left to right and
+  hold the other at fixed. The interaction is the difference of the two
+  DGETRI effects as DGETRF moves from left to right. sites.csv and
+  field_sites.csv preserve signed values at the archived positions only.
+  Each trace contributes its own set of 68 positions.
+* The local Haswell pair reproduced 2,400 complete inverses recorded
+  under Windows Zen. The SkylakeX pair reproduced all 2,400 recorded
+  under Windows Cooperlake. These are observed byte matches on these
+  inputs. They do not equate the platforms or validate forcing a kernel
+  in an installed application. Other numerical libraries may differ.

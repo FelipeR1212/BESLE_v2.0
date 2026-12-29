@@ -1,0 +1,36 @@
+{
+  "histories": {
+    "f435722-b": {
+      "name": "17962129857-p0-history-b.zip",
+      "run": 52074327926,
+      "commit": "f4357227fb406e251fdd1fa44f313f062b96928c",
+      "sha256": "73a245ce38b000bce7d1e35b3e0b7915374e8000d8126292b2641599e3bac622"
+    },
+    "f435722-a": {
+      "name": "17961749361-p0-history-a.zip",
+      "run": 52074327926,
+      "commit": "f4357227fb406e251fdd1fa44f313f062b96928c",
+      "sha256": "c3d724b170a05b222c926ca6bff9dc0218563fa3cf943120587d90d0c236e86c"
+    },
+    "e935966-a": {
+      "name": "17962077426-p0-history-a.zip",
+      "run": 52072774280,
+      "commit": "e9359661b3b7e724a4b1da412c78470542a808f6",
+      "sha256": "5fe5220b70f5847fb81ad3c50b62e19d34dfe9cc51c63311ccc7e04553fc876d"
+    }
+  },
+  "traces": {
+    "b": {
+      "name": "17986987962-stress-series-b.zip",
+      "run": 52137681553,
+      "commit": "e18a9621887e9551061ed811e8df83c46ddd309e",
+      "sha256": "ff37a8f9d35da284faf6cedb15352d5a1c904c926c211afe038d4a6322ed1109"
+    },
+    "a": {
+      "name": "17986858456-stress-series-a.zip",
+      "run": 52137681553,
+      "commit": "e18a9621887e9551061ed811e8df83c46ddd309e",
+      "sha256": "279957e04cb8b1a23d9aeb81d65717091c4d54de67661532e68d4a512f3ead6d"
+    }
+  }
+}

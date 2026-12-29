@@ -1091,3 +1091,75 @@ the two mean requirements jointly with each fixed norm limit. The two
 columns answer different questions. These extra comparisons stay outside
 the 109 decisions. No inference about the original author's sampling
 procedure follows from the peak value.
+
+### Offline comparison for the Windows desktop test
+
+The original desktop ZIP contains the installation records and hashes.
+The VTK files stay in the generated projects. Keep the entire test directory.
+Open VERIFICAR_BESLE.html locally, choose that directory and save
+Comparacion_BESLE.json. The page reads the 16 evidence files and the
+604 result files selected by their inventory entries. It has no network
+requests. The output JSON omits local paths and includes the hashes of
+estado.json, validation.json and antes.csv. The original Resultado_BESLE.zip
+can contain local paths. Review it before sharing.
+
+To check a pair of files offline, run
+
+```sh
+python3 tests/solver/desktop_pair.py Resultado_BESLE.zip Comparacion_BESLE.json
+```
+
+A complete check reports the local results and the two historical decisions
+separately. An exit code of 1 with a complete summary preserves outstanding
+numerical failures. A missing or inconsistent record raises an exception.
+The pair check verifies consistency and provenance within the supplied data.
+It cannot authenticate a machine or independently read the local fields.
+Only a Windows 11 x64 client test with both shortcuts confirmed can provide
+desktop evidence. The reader never marks the full 109 checks as evaluated.
+
+For development, use Python 3.12 with NumPy. Place the original Actions
+ZIPs for archive, candidate, server1 and server2 in data with the filenames
+and SHA-256 hashes recorded in desktop-artifacts.json. The first three are
+needed for the build. Node.js 22 or newer is used only for the two automated
+rehearsals. Allow about 1 GB of temporary space for each sequential run.
+Use fresh output paths.
+
+```sh
+python3 tests/solver/desktop_review.py data VERIFICAR_BESLE.html
+python3 tests/solver/desktop_rehearsal.py data server1 check1 --html VERIFICAR_BESLE.html
+python3 tests/solver/desktop_rehearsal.py data server2 check2 --html VERIFICAR_BESLE.html
+```
+
+The builder verifies each source ZIP, validates the mesh connectivity and
+packs the complete numeric VTK stream in comparator order as little-endian
+binary64, including indices and header numbers. The reader checks each
+reference block after decompression and binds the measured VTKs to the
+manifest and both inventories. It rejects an incomplete project. Each
+tree uses the component tolerance and whole-tree L2 limit in acceptance.py.
+Per-step diagnostics are recorded independently. Up to 100 component
+locations per comparison are kept, with one-based row and component numbers.
+
+| Comparison | Reference |
+| --- | --- |
+| original, 100 MPa, reproducible | Full-load server1 run of the same package |
+| mitad and normal, 50 MPa | Archived edited series from f435722 |
+| profiles | Standard versus reproducible at the same 50 MPa |
+| archive | Historical f338c96 edited series versus the local Standard run |
+| Quick, P1A, P2A, P2B | Quick and two-rank installed cases in f435722 |
+| pair | Local P2A versus local P2B |
+
+A separate load check extends the displacement check in check_cases.py
+to both profiles at all 200 steps. It reports the largest relative L2
+difference between the full displacement and twice the half displacement.
+It never doubles stresses. The original P2 guide uses 144 samples, while
+the area calculation integrates 32 triangles. The peak is diagnostic.
+
+Both server rehearsals use retained data. The first also supplies the full-load
+reference, so that comparison is a self-check. Each rehearsal has its own
+600 transient VTKs. The four short control files are restored from the
+candidate ZIP only when their sizes and hashes exactly match the recorded
+inventory. The automated test runs the same numeric JavaScript module as
+the HTML, compares all ten decisions, counts and global norms with
+tools/compare_vtk.py and checks the P2 measures with p2_sampling.py.
+It also checks malformed or incomplete inputs. These tests do not exercise
+a browser's folder chooser, installation dialogs or desktop shortcuts.

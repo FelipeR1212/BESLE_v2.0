@@ -965,3 +965,129 @@ passed all 12 comparisons against the current stock solver.
 Each scaled method had zero pointwise excesses against the local rational
 reference across 207,360 stress entries. These controls preserve all
 archived decisions and count repeated VTK rows.
+
+### Joint review of the P0 and P2 failures
+
+Run from the repository root with Python 3.12, NumPy and about 3 GB of
+temporary space. Use a new output directory and original ZIPs with their
+numeric prefixes. This reads archived outputs without executing binaries.
+
+```sh
+python3 tests/solver/point20_crosscheck.py data review
+python3 -m unittest discover -s tests/solver
+```
+
+| Inputs in data | Source |
+| --- | --- |
+| Four solver and General archives | replay-109.json |
+| Historical and current installer | archive and candidate in desktop-artifacts.json |
+| 17986858456-stress-series-a.zip and 17986987962-stress-series-b.zip | [recorded P0 systems](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52137681553) |
+| Migration probes for Linux and Windows | artifacts in migration-native.json for run 52390326961 |
+| 17994833481-p2-native-linux.zip | [P2 Linux](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52157553416) |
+| 17995546656-p2-isolation-linux.zip | [P2 Linux controls](https://github.com/FelipeR1212/BESLE_v2.0/actions/runs/52158070737) |
+
+The first step runs replay_109.py unchanged. The exit code is its original
+decision, including any separate migration failures. Expect exit 1 on the
+pinned inputs. Check the top-level summary.json for completion. An exception
+or missing summary means the review is incomplete. The authoritative
+numerical result stays in gate/acceptance.json. None of the diagnostics
+changes the package, references, thresholds or acceptance logic.
+
+#### Local P0 sensitivity
+
+For each of the 13 region, vertex, step and component combinations, retain
+all 68 VTK row occurrences. Verify both endpoint values and row positions
+against the full replay. The instrumented history and standard runs on
+two Windows hosts give four sets of local matrices, loads and projection
+weights for each step. The original installer runs did not record their
+systems. These four observations define a sensitivity experiment.
+
+Center the interval on the first observation. For each scalar use its
+largest absolute difference from that observation as the radius. Allow
+all scalars to vary independently, including all interpolation weights.
+Use rational arithmetic on the binary64 inputs. Write A and B for the
+central system, D and F for the respective nonnegative radius matrices,
+and X for the exact central solution. With entrywise absolute values,
+
+```text
+K = |inverse(A)| D
+H = |inverse(A)| (F + D |X|)
+|delta X| <= H + K |delta X|
+```
+
+The positive scaling vector s uses 200 GPa for the six stress components
+and one for the other nine entries. Require q = max((K s) / s) < 1.
+This gives a contraction for every matrix in the box and bounds each
+solution column. Check the resulting upper bound U by verifying
+H + K U <= U entrywise. Propagate U through the weights, including the
+product of both radii, and average inside the region. An independent
+traction and tangent calculation checks each observed solution.
+
+In p0/sites.csv a positive reference_gap_MPa separates the entire projected
+interval from the historical comparison interval. The historical radius
+gets an extra binary64 ulp in this exclusion check only. A nonnegative
+candidate_margin_MPa places the entire interval within the original
+radius around the current output. Both margins use the historical
+reference to calculate that radius. These are local exact-solution bounds
+for the recorded input box. They cannot establish the unknown original
+inputs, bound floating-point implementation errors on every CPU, or
+certify the global simulation.
+
+The extra_stress.csv table keeps two separate one-step comparisons for
+each affected case. One uses archived results and one uses unmodified
+native rebuilds. For each loading and BLAS setting, the sensitivity box
+uses the eight corresponding balanced probes across four build groups
+on both operating systems. Counts include repeated rows and comparisons.
+
+#### P2 means and global norm
+
+The nominal mesh has 96 rows belonging to the 32 equal-area triangles
+on the loaded face. A further 48 occurrences on adjacent triangles
+lie on that plane. If F and E denote those two group means, the guide
+uses S = (2 F + E) / 3. The area mean on the nominal mesh is F.
+See p2/installed.csv. Two distinct means alone can coexist, as tested
+with artificial data in test_point20_bounds.py.
+
+The two cross-platform P2 checks use fixed Linux n4 results. The following
+exclusion uses the same BESLE numeric layout, the required original-face
+counts, both mean checks and the global relative L2 criterion. It does
+not need the per-component limits. See p2/linux.csv.
+
+1. Let B be the permitted absolute norm over all 11,919 numeric tokens.
+   Compute the reference sum of squares exactly. Enlarge the relative
+   limit by a factor of 1 + 1e-9 and round B upwards in units of 1e-12.
+   With binary64 unit roundoff 2^-53, even 50,000 sequential operations
+   give a relative accumulation bound below 6e-12 for nonnegative sums.
+   Underflow contributions are negligible at this scale. The mixed VTK
+   norm includes coordinates, stresses, displacements and integer indices.
+2. A coordinate in POINTS minus Disp can move by at most 2 B plus
+   rounding. The nearest excluded plane is 0.0025 m away. No new row
+   can enter either X mask. Both masks require 144 rows, fixing their
+   membership. Integer cell indices cannot change within B.
+3. A nominal triangle has edge components bounded by h = 0.0025 m
+   and determinant magnitude h squared. If each edge component changes
+   by at most t h, expanding the determinant gives a relative area
+   change of at most 4 t + 2 t squared. Call this bound rho, allowing
+   1e-12 for arithmetic. If the new area mean is at most A, its equal-row
+   surface mean is at most A + rho times the mean of |new Ux - A| over
+   the 96 rows. Bound this last mean by the original mean absolute
+   distance plus B/9 using Cauchy-Schwarz. Outward allowances of 1e-15 m
+   cover floating-point evaluation of coordinates and mean thresholds.
+4. Let d be the change in the 144-row mean and r the change for the
+   96 surface rows. The other 48 rows must change by 3 d - 2 r on average.
+   Their combined squared norm is at least 144 d² + 288 (d - r)².
+   Apply this to Ux and to the X coordinates, using the strict 1e-10 m
+   face mask to bound their difference. Compare the resulting lower
+   bound to B² with rational arithmetic. A ratio above one excludes
+   simultaneous agreement for that reference. A lower ratio is inconclusive.
+
+For the pinned n4 references, assuming a norm at most B = 8.77733e-7
+forces a lower bound above 9.059e-7, which contradicts that assumption.
+The result is conditional on the specified reference and layout.
+The extra_faces.csv table repeats the calculation for 36 other Linux
+comparisons at two, four and eight ranks. The current_pass column measures
+all VTK fields against the actual installer. The exclusion column tests
+the two mean requirements jointly with each fixed norm limit. The two
+columns answer different questions. These extra comparisons stay outside
+the 109 decisions. No inference about the original author's sampling
+procedure follows from the peak value.

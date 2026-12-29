@@ -1,0 +1,51 @@
+name: Compare published and test BESLE installers
+on:
+  push:
+    branches: [feature/windows-2.1.1]
+    paths:
+      - '.github/workflows/guide-pair.yml'
+      - 'tests/solver/guide_pair.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  guide:
+    if: github.repository == 'FelipeR1212/BESLE_v2.0' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[guide-pair]'))
+    runs-on: windows-2022
+    timeout-minutes: 140
+    strategy:
+      fail-fast: false
+      matrix:
+        ranks: [2, 4, 8]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: besle-2.1.1-windows-x64
+          path: candidate
+          run-id: 52459958779
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Get the published v2.1.0-rc1 installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v2.1.0-rc1 --repo FelipeR1212/BESLE_v2.0 --pattern BESLE-2.1.0-Windows-x64-Setup.exe --dir published
+      - name: Verify package hashes and run P0 and P2 in isolated projects
+        env:
+          HOST_KIND: ${{ runner.environment }}
+          MSMPI_PROGRESS_SPIN_LIMIT: '16'
+        run: python -u tests/solver/guide_pair.py ${{ matrix.ranks }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guide-pair-${{ matrix.ranks }}
+          path: validation/guide/
+          if-no-files-found: warn
+          retention-days: 14

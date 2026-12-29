@@ -1,5 +1,9 @@
 # Sourced by run.sh after the default transient test, from the repository root.
 fixtures="$root/tests/solver/config"
+if [[ -n "${BESLE_BASELINE_BIN:-}" ]]; then
+  mkdir -p "$out/migration-stock"
+  sha256sum "$bin/BESLE$suffix" > "$out/migration-stock/before.sha256"
+fi
 compare_results() {
   python3 "$root/tools/compare_vtk.py" "$out/$1/Results" "$out/$2/Results" \
     --rtol 1e-6 --atol 1e-9 --max-relative-l2 1e-10
@@ -11,7 +15,7 @@ cp -R "$out/transient/Mesh" "$out/transient/Material" "$out/legacy/"
 cp "$fixtures/legacy.nml" "$out/legacy/BESLE.nml"
 (
   cd "$out/legacy"
-  BESLE_MAX_STEPS=1 "$mpi" -n 2 "$bin/BESLE$suffix" > BESLE.log
+  BESLE_MAX_STEPS=1 "$mpi" -n 2 "$bin/BESLE$suffix" > BESLE.log 2>&1
   test "$(grep -c 'STEP :' BESLE.log)" = 1
 )
 compare_results legacy transient

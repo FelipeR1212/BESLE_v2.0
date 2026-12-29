@@ -20,7 +20,7 @@ run_reference() (
   fi
   # Compare the reader under identical numerical algorithms. The default
   # solver's separate migration checks below use the production algorithms.
-  export BESLE_DRM_MASS=inverse BESLE_STRESS_RECOVERY=legacy
+  export BESLE_DRM_MASS="${4:-inverse}" BESLE_STRESS_RECOVERY="${5:-legacy}"
   cd "$base"
   if [[ "$name" == auto-blas ]]; then unset OPENBLAS_CORETYPE; fi
   BESLE_MAX_STEPS=1 "$mpi" -n 2 "$solver" > BESLE.log 2>&1 || { tail -80 BESLE.log; exit 1; }
@@ -35,6 +35,38 @@ check_reference() {
     compare_results "$1" "$2"
   fi
 }
+
+# Reuse the current stock executable, not a recompiled or instrumented module.
+# The two intermediate paths are observations. The authoritative comparison
+# remains baseline-strict versus the original run produced by run-config.sh.
+migration_factor_pair() {
+  local left="$1" right="$2" role="$3"
+  local report="$out/migration-stock/$name/$role.json"
+  python3 tools/compare_vtk.py "$out/$left/Results" "$out/$right/Results" \
+    --rtol 1e-6 --atol 1e-9 --max-relative-l2 1e-10 --report "$report" || {
+      test "$?" = 1 || exit 1
+      require_numeric_delta "$report"
+    }
+}
+
+migration_factor_runs() (
+  local stock="$bin/BESLE$suffix" dir="$out/migration-stock/$name"
+  local first="migration-stock/balanced-inverse/$name" second="migration-stock/legacy-ordered/$name"
+  mkdir -p "$dir"
+  sha256sum -c "$out/migration-stock/before.sha256"
+  run_reference migration-stock/balanced-inverse "$stock" current inverse balanced
+  run_reference migration-stock/legacy-ordered "$stock" current ordered legacy
+  sha256sum -c "$out/migration-stock/before.sha256"
+  sha256sum "$stock" > "$dir/current.sha256"
+  grep -q 'Stress recovery: balanced DGESV' "$out/$first/BESLE.log"
+  test "$(grep -c 'DRM mass ' "$out/$first/BESLE.log" || true)" = 0
+  grep -q 'Stress recovery: legacy inverse' "$out/$second/BESLE.log"
+  test "$(grep -c 'DRM mass ordered solve, n=432 region=' "$out/$second/BESLE.log")" = 10
+  migration_factor_pair "matched-strict/$name" "$first" recovery-inverse
+  migration_factor_pair "$second" "$name" recovery-ordered
+  migration_factor_pair "matched-strict/$name" "$second" mass-legacy
+  migration_factor_pair "$first" "$name" mass-balanced
+)
 
 for name in "${baseline_cases[@]}"; do
   run_reference baseline "$BESLE_BASELINE_BIN" legacy
@@ -63,5 +95,6 @@ for name in "${baseline_cases[@]}"; do
         require_numeric_delta "$report"
         echo "::warning::Historical binary and new release differ for $name. See baseline/$name/migration.json."
       }
+    migration_factor_runs
   fi
 done

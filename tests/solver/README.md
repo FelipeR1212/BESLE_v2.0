@@ -1163,3 +1163,34 @@ the HTML, compares all ten decisions, counts and global norms with
 tools/compare_vtk.py and checks the P2 measures with p2_sampling.py.
 It also checks malformed or incomplete inputs. These tests do not exercise
 a browser's folder chooser, installation dialogs or desktop shortcuts.
+
+### Desktop reader browser regression for c2db755
+
+Use the four original ZIPs described above, with Python 3.12, NumPy,
+Playwright and installed Chrome and Edge. No installer runs. Pass the
+unpacked HTML file or omit the last option to rebuild from the ZIPs.
+
+```sh
+python -m pip install numpy==2.2.6 playwright==1.56.0
+python tests/solver/desktop_browser.py data browser-evidence --html VERIFICAR_BESLE.html
+```
+
+The browser test is tied to the c2db755 reader. The original ZIPs on
+Actions have limited retention. Keep offline copies with their original
+names and SHA-256 digests. The hosted job requires those artifacts to be
+available. After expiration, use the same command with the offline copies.
+
+Each browser selects both server directories using its file input, with
+the page offline. It must reject an incomplete directory and an altered
+VTK, recover with the correct directory, show both historical failures,
+save the expected JSON once and hide the previous result after a failed
+reselection. The test compares the full download to the independently
+checked Node output, then checks its binding to the original records.
+It checks 390 and 1366 pixel layout widths. The summary distinguishes
+complete HTML byte identity from matching program bytes and decompressed
+numeric data because gzip encoding can vary by system.
+
+Success exercises headless browser behavior on two stored datasets. It
+does not exercise a human interaction with the operating system dialog,
+the installation shortcuts or a physical Windows 11 x64 computer. The
+historical comparison outcomes and the 109 decisions are unchanged.

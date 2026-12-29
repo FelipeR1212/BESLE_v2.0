@@ -1,0 +1,62 @@
+name: Check the offline BESLE reader in Edge and Chrome
+on:
+  push:
+    branches: [feature/windows-2.1.1]
+    paths:
+      - '.github/workflows/desktop-browser.yml'
+      - 'tests/solver/desktop_browser.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  desktop-browser:
+    if: github.repository == 'FelipeR1212/BESLE_v2.0'
+    runs-on: windows-2022
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check all four original ZIPs before reading data
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          import hashlib, json, pathlib, subprocess
+          pins = json.loads(pathlib.Path('tests/solver/desktop-artifacts.json').read_bytes())
+          data = pathlib.Path('data')
+          data.mkdir()
+          for key in ('archive', 'candidate', 'server1', 'server2'):
+              pin = pins[key]
+              name = pin['name']
+              number = int(name.split('-')[0])
+              if pathlib.Path(name).name != name or ':' in name:
+                  raise ValueError('Invalid ZIP name')
+              url = f'repos/FelipeR1212/BESLE_v2.0/actions/artifacts/{number}/zip'
+              path = data/name
+              with path.open('xb') as dest:
+                  subprocess.run(['gh', 'api', url], stdout=dest, check=True)
+              with path.open('rb') as src:
+                  if hashlib.file_digest(src, 'sha256').hexdigest() != pin['sha256']:
+                      raise ValueError('Invalid archive ' + key)
+              print('Verified', name, flush=True)
+      - name: Install test libraries for preinstalled Chrome and Edge
+        run: python -m pip install numpy==2.2.6 playwright==1.56.0
+      - name: Exercise directory selection and JSON download offline
+        run: python -u tests/solver/desktop_browser.py data browser-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-evidence
+          path: browser-evidence/
+          if-no-files-found: warn
+          retention-days: 14

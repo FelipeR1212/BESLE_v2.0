@@ -1,0 +1,71 @@
+name: Windows automatic launcher and history
+on:
+  push:
+    branches: [feature/windows-2.1.1]
+    paths:
+      - .github/workflows/windows-automatic.yml
+      - tests/solver/windows_automatic.py
+      - tools/run-automatic.cmd
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  paired:
+    if: github.repository == 'FelipeR1212/BESLE_v2.0' && github.ref == 'refs/heads/feature/windows-2.1.1' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[win-automatic]'))
+    runs-on: windows-2022
+    timeout-minutes: 28
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify processor support
+        shell: pwsh
+        run: |
+          if (-not ([System.Runtime.Intrinsics.X86.Avx2]::IsSupported -and [System.Runtime.Intrinsics.X86.Fma]::IsSupported)) {
+            throw 'AVX2 and FMA required for the optional Haswell run'
+          }
+          'CHECKED_ISA=AVX2+FMA' >> $env:GITHUB_ENV
+      - uses: actions/download-artifact@v4
+        with:
+          name: besle-2.1.1-windows-x64
+          path: package
+          run-id: 52640910703
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install Microsoft MPI runtime
+        shell: pwsh
+        run: |
+          $url = "https://download.microsoft.com/download/a/5/2/a5207ca5-1203-491a-8fb8-906fd68ae623/msmpisetup.exe"
+          $destination = Join-Path $env:RUNNER_TEMP "msmpisetup.exe"
+          $expected = "C305CE3F05D142D519F8DD800D83A4B894FC31BCAD30512CEFB557FEACCBE8B4"
+          Invoke-WebRequest -Uri $url -OutFile $destination
+          $actual = (Get-FileHash -Path $destination -Algorithm SHA256).Hash
+          if ($actual -ne $expected) {
+            throw "Unexpected Microsoft MPI installer hash: $actual"
+          }
+          $process = Start-Process -FilePath $destination -ArgumentList "-unattend" -Wait -PassThru
+          if ($process.ExitCode -ne 0) {
+            throw "Microsoft MPI installation failed with exit code $($process.ExitCode)"
+          }
+
+      - name: Verify the installed launcher with an inherited kernel and a clean parent
+        env:
+          HOST_KIND: ${{ runner.environment }}
+          SLOT: ${{ matrix.slot }}
+        run: python -u tests/solver/windows_automatic.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-automatic-${{ matrix.slot }}
+          path: validation/windows-automatic/
+          if-no-files-found: warn
+          retention-days: 14

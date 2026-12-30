@@ -1,0 +1,52 @@
+{
+  "f435722": {
+    "name": "17962078149-solver-windows.zip",
+    "sha256": "77484a47f4f33da0bad19bfa7d98eaa03821a0526d431b1bd09669de3ddd89ad",
+    "run": 52074327977,
+    "commit": "f4357227fb406e251fdd1fa44f313f062b96928c"
+  },
+  "22dfd46": {
+    "name": "18111138518-solver-windows.zip",
+    "sha256": "7a254f3db322b216eb034cba309727b23fdc0ea2d1ca2902cab72fe72f884dc7",
+    "run": 52440874771,
+    "commit": "22dfd464978b5e5049ae0ac095dd4608f87ea6be"
+  },
+  "7d413db": {
+    "name": "18120215095-solver-windows.zip",
+    "sha256": "94189036bef3fd67073bfeea8cf14e27a2e0870c3802ae2959e3e4641e7bbdf6"
+  },
+  "4d44395": {
+    "name": "18181592349-solver-windows.zip",
+    "sha256": "95c6b54d17c8d5c7c86700a901148dedc6cbc41c76dfcd1f93bc597f049ef774"
+  },
+  "10f88fb": {
+    "name": "18195018603-solver-windows.zip",
+    "sha256": "eeb8836d404019a75db8503fa3cfad37dd8d6e5316cee04f6bbd80a7cabbd7ba",
+    "run": 52640910826,
+    "commit": "10f88fb30e8eb0eca347c280d9906b367ebf695e"
+  },
+  "3d35373": {
+    "name": "18202964517-solver-windows.zip",
+    "sha256": "be53c20b6d540541d271293d06a786ae8f77f76cc973e38c6a20266f56e1c940",
+    "run": 52660034456,
+    "commit": "3d35373e65e02f3cd0cdcc6c964dc34a3e9c282e"
+  },
+  "35e2c71": {
+    "name": "18202584682-solver-windows.zip",
+    "sha256": "07d61e739791320721f750e7cf13577877861bb33b4e3700a4529cd63d3cfaf0",
+    "run": 52660701075,
+    "commit": "35e2c717006c4831f917f7e3f433ccad4595cf61"
+  },
+  "c9619c7": {
+    "name": "18203864891-solver-windows.zip",
+    "sha256": "9001838d661b31146f46755263410a67adc515f32837385887e08992819ba399",
+    "run": 52661975301,
+    "commit": "c9619c7ee8d178b4ef1087c89da389cc4b8a27fe"
+  },
+  "28d3b5b": {
+    "name": "18203564141-solver-windows.zip",
+    "sha256": "b0aace24142d0d9cee22896f23ce2b5ad0ae3d2bf4f5771bd43bd82e20c5507c",
+    "run": 52662287025,
+    "commit": "28d3b5bc427b8070f2f08173b7b14b0fd245ee33"
+  }
+}

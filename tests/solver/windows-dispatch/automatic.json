@@ -1,0 +1,26 @@
+{
+  "windows-automatic-2": {
+    "name": "18204500058-windows-automatic-2.zip",
+    "sha256": "65c31a2e5d02463f86e13fad879d573f3be3299f0e58d303a483b3ff4b7cbdf8",
+    "run": 52660701103,
+    "commit": "35e2c717006c4831f917f7e3f433ccad4595cf61"
+  },
+  "windows-automatic-1": {
+    "name": "18204226596-windows-automatic-1.zip",
+    "sha256": "d574c637cc5ad263f5b2479d4dc2308d9b49be017ce343d540267ee8b5423ca8",
+    "run": 52660701103,
+    "commit": "35e2c717006c4831f917f7e3f433ccad4595cf61"
+  },
+  "windows-automatic-4": {
+    "name": "18204170869-windows-automatic-4.zip",
+    "sha256": "c662a1e63e37d2bb2a08dfbbda92b72c8909abe79f8ff05d2ce4b9d19b2b6d05",
+    "run": 52660701103,
+    "commit": "35e2c717006c4831f917f7e3f433ccad4595cf61"
+  },
+  "windows-automatic-3": {
+    "name": "18203292774-windows-automatic-3.zip",
+    "sha256": "38846a7b02c9f5abbad1389dea7b07c89a0139398d64c2367e84023c47fba72c",
+    "run": 52660701103,
+    "commit": "35e2c717006c4831f917f7e3f433ccad4595cf61"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "windows-dispatch-4": {
+    "name": "18203487316-windows-dispatch-4.zip",
+    "sha256": "bdddfd061b09074a43fd3a099b78db1d2675c1a7ca506430428b643582c74a29",
+    "run": 52660034514,
+    "commit": "3d35373e65e02f3cd0cdcc6c964dc34a3e9c282e"
+  },
+  "windows-dispatch-2": {
+    "name": "18202943597-windows-dispatch-2.zip",
+    "sha256": "04df62a8a570af4534cc58cf539187733808f54c6cf7e536d4d8186a2cbaebc8",
+    "run": 52660034514,
+    "commit": "3d35373e65e02f3cd0cdcc6c964dc34a3e9c282e"
+  },
+  "windows-dispatch-3": {
+    "name": "18202313652-windows-dispatch-3.zip",
+    "sha256": "bec59f61c1031ce55e69f7d3a7b730c1acd1c453a65cf418dfdfa90693267e70",
+    "run": 52660034514,
+    "commit": "3d35373e65e02f3cd0cdcc6c964dc34a3e9c282e"
+  },
+  "windows-dispatch-1": {
+    "name": "18202144140-windows-dispatch-1.zip",
+    "sha256": "a62949d4268a33f7d17f7671e8efa56bbc7e1c8d8827723ddcf034b552052a26",
+    "run": 52660034514,
+    "commit": "3d35373e65e02f3cd0cdcc6c964dc34a3e9c282e"
+  }
+}

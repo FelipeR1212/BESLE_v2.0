@@ -1,0 +1,50 @@
+{
+  "windows-epyc-6": {
+    "name": "18204985135-windows-epyc-6.zip",
+    "sha256": "c8103dd3022706a0bb77d932f18b4acb6046ccbc2b5beada972a6d26d141a8d6",
+    "run": 52662287054,
+    "commit": "28d3b5bc427b8070f2f08173b7b14b0fd245ee33"
+  },
+  "windows-epyc-8": {
+    "name": "18204397013-windows-epyc-8.zip",
+    "sha256": "c2538a221650cc71535facac539cec57aa6e1f2a0bd927bcabcc38bcf0bf5f69",
+    "run": 52662287054,
+    "commit": "28d3b5bc427b8070f2f08173b7b14b0fd245ee33"
+  },
+  "windows-epyc-5": {
+    "name": "18204103902-windows-epyc-5.zip",
+    "sha256": "1c32d8ac41c32df778bb5b3114f7d3a18eedd326cbff447342d0003383ab8502",
+    "run": 52662287054,
+    "commit": "28d3b5bc427b8070f2f08173b7b14b0fd245ee33"
+  },
+  "windows-epyc-1": {
+    "name": "18203903856-windows-epyc-1.zip",
+    "sha256": "cf43d463af1cd9113123b8048fc29e6d92411ae42a5dec3876823b09b4b8e51f",
+    "run": 52662287054,
+    "commit": "28d3b5bc427b8070f2f08173b7b14b0fd245ee33"
+  },
+  "windows-epyc-4": {
+    "name": "18203183543-windows-epyc-4.zip",
+    "sha256": "fe45f4f57ddd5f238f1c611cb0743828139c2b6da8ee447554eeddb0bb7d59fb",
+    "run": 52662287054,
+    "commit": "28d3b5bc427b8070f2f08173b7b14b0fd245ee33"
+  },
+  "windows-epyc-3": {
+    "name": "18202804699-windows-epyc-3.zip",
+    "sha256": "cab0a5dac69634dc3638286bc75497f40b76db4340e1fcad77587259e5c16dd5",
+    "run": 52662287054,
+    "commit": "28d3b5bc427b8070f2f08173b7b14b0fd245ee33"
+  },
+  "windows-epyc-2": {
+    "name": "18202569272-windows-epyc-2.zip",
+    "sha256": "5cd9ccd60400fd1a006c9e21fe44914d05ed30a48217076c6950c97a201302d2",
+    "run": 52662287054,
+    "commit": "28d3b5bc427b8070f2f08173b7b14b0fd245ee33"
+  },
+  "windows-epyc-7": {
+    "name": "18202399622-windows-epyc-7.zip",
+    "sha256": "a11d045f3dac0e29d5f951a6548fe0043b65632277f725b799b6055ab56e51d6",
+    "run": 52662287054,
+    "commit": "28d3b5bc427b8070f2f08173b7b14b0fd245ee33"
+  }
+}

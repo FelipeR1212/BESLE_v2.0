@@ -2,10 +2,21 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
-from windows_automatic import HELPER, snapshot, verify_history
+from windows_automatic import HELPER, quick_failure, snapshot, verify_history
 
 
 class AutomaticTests(TestCase):
+    def test_diagnostic_does_not_mask_unknown_or_completed_runs(self):
+        log='Call package for solution.\njob aborted:\n[1] process exited without calling finalize\n'
+        for signal in ('0xc0000005','0xc0000409'):
+            self.assertEqual(quick_failure(log+'exit code '+signal),signal)
+        self.assertEqual(quick_failure(log+'SIGSEGV: Segmentation fault'),'SIGSEGV')
+        for bad in (log+'exit code 0xc00004090',log+'exit code 0x12345678',
+                    log.replace('[1]','[0]')+'exit code 0xc0000409',
+                    log+'TOTAL PROCESSING TIME\nexit code 0xc0000005'):
+            with self.assertRaises(ValueError):
+                quick_failure(bad)
+
     def test_only_one_local_setting_is_cleared(self):
         body=HELPER.read_text(encoding='ascii').lower().splitlines()
         self.assertIn('setlocal enableextensions disabledelayedexpansion',body)

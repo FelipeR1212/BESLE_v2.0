@@ -47,6 +47,17 @@ def verify_history(folder,saved):
     return [p.name for p in groups]
 
 
+def quick_failure(log):
+    require('Call package for solution.' in log and 'TOTAL PROCESSING TIME' not in log and
+            'job aborted' in log.lower() and '[1] process exited without calling finalize' in log,
+            'Unexpected diagnostic termination')
+    signal=re.search(r'\bexit code (0xc0000005|0xc0000409)\b',log,re.I)
+    if signal:
+        return signal[1].lower()
+    require('SIGSEGV' in log and 'Segmentation fault' in log,'Unclassified diagnostic failure')
+    return 'SIGSEGV'
+
+
 def validate(folder,mode,code):
     quick=mode=='inherited'
     fixed=mode=='reproducible'
@@ -68,10 +79,8 @@ def validate(folder,mode,code):
     vtk={p.name for p in results.glob('*.vtk')}
     account=dict(request=requested,observed=cores[0],exit=code,files=len(vtk))
     if code:
-        require(quick and not vtk and not meta.exists() and
-                'TOTAL PROCESSING TIME' not in log and 'Call package for solution.' in log and
-                re.search(r'0xc0000005|SIGSEGV',log,re.I), 'Unexplained launcher failure')
-        return dict(account,status='failed',signal='SIGSEGV' if 'SIGSEGV' in log else '0xc0000005')
+        require(quick and not vtk and not meta.exists(), 'Unexpected launcher failure')
+        return dict(account,status='failed',signal=quick_failure(log))
     require(vtk=={f'Results_{i}.vtk' for i in range(1,expected_steps+1)} and
             list(map(int,re.findall(r'STEP :\s*(\d+)',log)))==list(range(1,expected_steps+1)) and
             'TOTAL PROCESSING TIME' in log and not re.search(r'MUMPS ERROR|BESLE ABORTED|job aborted',log),
@@ -134,6 +143,7 @@ def exercise(temp,app,slot):
             shutil.copyfile(project/file,dest/file)
         print('Starting',mode,flush=True)
         code=invoke(args,project,child,dest/'console.log',600)
+        write(dest/'launcher.json',dict(mode=mode,exit=code))
         state=snapshot(project)
         for name in state:
             (dest/name).parent.mkdir(exist_ok=True,parents=True)

@@ -4,6 +4,7 @@ on:
     branches: [feature/windows-2.1.1]
     paths:
       - .github/workflows/windows-epyc.yml
+      - tests/solver/windows_automatic.py
   workflow_dispatch:
 
 permissions:

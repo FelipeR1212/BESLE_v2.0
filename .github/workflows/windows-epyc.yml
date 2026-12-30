@@ -1,0 +1,92 @@
+name: Windows EPYC inherited-kernel validation
+on:
+  push:
+    branches: [feature/windows-2.1.1]
+    paths:
+      - .github/workflows/windows-epyc.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify:
+    if: github.repository == 'FelipeR1212/BESLE_v2.0' && github.ref == 'refs/heads/feature/windows-2.1.1' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[epyc-check]'))
+    runs-on: windows-2022
+    timeout-minutes: 28
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        worker: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - name: Record whether the assigned CPU matches the previous failures
+        id: match
+        shell: pwsh
+        env:
+          WORKER: ${{ matrix.worker }}
+        run: |
+          $cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim()
+          $target = $cpu -match 'AMD EPYC (9V45|9V74)\b'
+          $isa = [System.Runtime.Intrinsics.X86.Avx2]::IsSupported -and [System.Runtime.Intrinsics.X86.Fma]::IsSupported
+          $matched = $target -and $isa
+          $status = if ($matched) { 'eligible' } else { 'not_tested' }
+          $meta = [ordered]@{ cpu = $cpu; status = $status; avx2_fma = $isa; worker = [int]$env:WORKER
+                              run = $env:GITHUB_RUN_ID; commit = $env:GITHUB_SHA }
+          $meta | ConvertTo-Json | Set-Content -LiteralPath "$env:RUNNER_TEMP/availability.json" -Encoding utf8
+          "eligible=$($matched.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "CPU $cpu / $status" >> $env:GITHUB_STEP_SUMMARY
+          Write-Host "CPU $cpu / $status"
+      - uses: actions/checkout@v4
+        if: steps.match.outputs.eligible == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        if: steps.match.outputs.eligible == 'true'
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        if: steps.match.outputs.eligible == 'true'
+        with:
+          name: besle-2.1.1-windows-x64
+          path: package
+          run-id: 52640910703
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install Microsoft MPI runtime
+        if: steps.match.outputs.eligible == 'true'
+        shell: pwsh
+        run: |
+          $url = "https://download.microsoft.com/download/a/5/2/a5207ca5-1203-491a-8fb8-906fd68ae623/msmpisetup.exe"
+          $destination = Join-Path $env:RUNNER_TEMP "msmpisetup.exe"
+          $expected = "C305CE3F05D142D519F8DD800D83A4B894FC31BCAD30512CEFB557FEACCBE8B4"
+          Invoke-WebRequest -Uri $url -OutFile $destination
+          $actual = (Get-FileHash -Path $destination -Algorithm SHA256).Hash
+          if ($actual -ne $expected) {
+            throw "Unexpected Microsoft MPI installer hash: $actual"
+          }
+          $process = Start-Process -FilePath $destination -ArgumentList "-unattend" -Wait -PassThru
+          if ($process.ExitCode -ne 0) {
+            throw "Microsoft MPI installation failed with exit code $($process.ExitCode)"
+          }
+
+      - name: Verify automatic selection immediately after inherited Haswell
+        if: steps.match.outputs.eligible == 'true'
+        env:
+          HOST_KIND: ${{ runner.environment }}
+          SLOT: '1'
+          CHECKED_ISA: AVX2+FMA
+        run: python -u tests/solver/windows_automatic.py
+      - name: Collect the CPU record even when the model is unavailable
+        if: always()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path validation/windows-automatic | Out-Null
+          Copy-Item -LiteralPath "$env:RUNNER_TEMP/availability.json" -Destination validation/windows-automatic
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-epyc-${{ matrix.worker }}
+          path: validation/windows-automatic/
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,61 @@
+name: Linux P0 migration on a single host
+on:
+  push:
+    branches: [feature/windows-2.1.1]
+    paths:
+      - '.github/workflows/linux-kernel-pairs.yml'
+      - 'tests/solver/linux_kernel_pairs.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    if: github.repository == 'FelipeR1212/BESLE_v2.0' && github.ref == 'refs/heads/feature/windows-2.1.1' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[kernel-pairs]'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 3342582616c78ac9d42b4309bcf4118552a743bf
+          path: reference-phase2
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install the process monitor
+        run: python -m pip install psutil==7.0.0
+      - name: Build the two strict Linux binaries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gfortran ninja-build openmpi-bin libopenmpi-dev \
+            libmumps-ptscotch-dev libscalapack-openmpi-dev libopenblas-dev liblapack-dev
+          lib=/usr/lib/x86_64-linux-gnu
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_Fortran_COMPILER=mpifort -DBESLE_BUILD_AUXILIARIES=OFF \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DMUMPS_DMUMPS_LIBRARY="$lib/libdmumps_ptscotch.so" \
+            -DMUMPS_COMMON_LIBRARY="$lib/libmumps_common_ptscotch.so"
+          cmake --build build --parallel 2 --target BESLE
+          source tests/solver/profiles.sh
+          build_profile build-phase2-strict
+      - name: Compare automatic and fixed dispatch for the same two strict binaries
+        env:
+          HOST_KIND: ${{ runner.environment }}
+          SLOT: ${{ matrix.slot }}
+        run: python -u tests/solver/linux_kernel_pairs.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-pairs-${{ matrix.slot }}
+          path: validation/linux-pairs/
+          retention-days: 14
+          if-no-files-found: warn

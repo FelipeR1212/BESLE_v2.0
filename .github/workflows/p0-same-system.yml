@@ -1,0 +1,135 @@
+name: Windows P0 paired stress recovery
+on:
+  push:
+    branches: [feature/windows-2.1.1]
+    paths:
+      - .github/workflows/p0-same-system.yml
+      - tests/solver/p0_same_system.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  MSMPI_PROGRESS_SPIN_LIMIT: "16"
+
+jobs:
+  verify:
+    if: github.repository == 'FelipeR1212/BESLE_v2.0' && github.ref == 'refs/heads/feature/windows-2.1.1' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[paired-p0]'))
+    runs-on: windows-2022
+    timeout-minutes: 43
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        worker: [1, 2, 3, 4, 5, 6]
+    steps:
+      - name: Keep one general control and target the Xeon family of the exact archival replay
+        id: match
+        shell: pwsh
+        env:
+          WORKER: ${{ matrix.worker }}
+        run: |
+          $cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim()
+          $target = $cpu -match 'XEON'
+          $isa = [System.Runtime.Intrinsics.X86.Avx2]::IsSupported -and [System.Runtime.Intrinsics.X86.Fma]::IsSupported
+          $matched = ($target -or [int]$env:WORKER -eq 1) -and $isa
+          $status = if ($matched) { 'eligible' } else { 'not_tested' }
+          $meta = [ordered]@{ cpu = $cpu; status = $status; avx2_fma = $isa; worker = [int]$env:WORKER
+                              run = $env:GITHUB_RUN_ID; commit = $env:GITHUB_SHA }
+          $meta | ConvertTo-Json | Set-Content -LiteralPath "$env:RUNNER_TEMP/availability.json" -Encoding utf8
+          "eligible=$($matched.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "CPU $cpu / $status" >> $env:GITHUB_STEP_SUMMARY
+          Write-Host "CPU $cpu / $status"
+      - uses: actions/checkout@v4
+        if: steps.match.outputs.eligible == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        if: steps.match.outputs.eligible == 'true'
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        if: steps.match.outputs.eligible == 'true'
+        with:
+          ref: f338c966fc9357b2915934f80e24dcbf901d646a
+          path: source-history
+          persist-credentials: false
+      - name: Install the process monitor
+        if: steps.match.outputs.eligible == 'true'
+        run: python -m pip install psutil==7.0.0
+      - name: Install Microsoft MPI runtime
+        if: steps.match.outputs.eligible == 'true'
+        shell: pwsh
+        run: |
+          $url = "https://download.microsoft.com/download/a/5/2/a5207ca5-1203-491a-8fb8-906fd68ae623/msmpisetup.exe"
+          $destination = Join-Path $env:RUNNER_TEMP "msmpisetup.exe"
+          $expected = "C305CE3F05D142D519F8DD800D83A4B894FC31BCAD30512CEFB557FEACCBE8B4"
+          Invoke-WebRequest -Uri $url -OutFile $destination
+          $actual = (Get-FileHash -Path $destination -Algorithm SHA256).Hash
+          if ($actual -ne $expected) {
+            throw "Unexpected Microsoft MPI installer hash: $actual"
+          }
+          $process = Start-Process -FilePath $destination -ArgumentList "-unattend" -Wait -PassThru
+          if ($process.ExitCode -ne 0) {
+            throw "Microsoft MPI installation failed with exit code $($process.ExitCode)"
+          }
+
+      - name: Install UCRT64 build toolchain
+        if: steps.match.outputs.eligible == 'true'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+            python
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-gcc-fortran
+            mingw-w64-ucrt-x86_64-msmpi
+            mingw-w64-ucrt-x86_64-mumps
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+
+      - name: Build the pristine archive and one instrumented test program
+        if: steps.match.outputs.eligible == 'true'
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          test "$(git -C source-history rev-parse HEAD)" = f338c966fc9357b2915934f80e24dcbf901d646a
+          cmake -S source-history -B build-history -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_Fortran_COMPILER=/ucrt64/bin/mpifort.exe -DCMAKE_PREFIX_PATH=/ucrt64 \
+            -DBESLE_BUILD_AUXILIARIES=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          cmake --build build-history --parallel 2 --target BESLE
+          echo "LAB_UCRT=$(cygpath -w /ucrt64/bin)" >> "$GITHUB_ENV"
+      - name: Prepare the disposable paired probe
+        if: steps.match.outputs.eligible == 'true'
+        env:
+          HOST_KIND: ${{ runner.environment }}
+        run: python tests/solver/p0_same_system.py prepare
+      - name: Rebuild with the current recovery routine in a separate strict translation unit
+        if: steps.match.outputs.eligible == 'true'
+        shell: msys2 {0}
+        run: cmake --build build-history --parallel 2 --target BESLE
+      - name: Check the pristine series and record both solutions on identical inputs
+        if: steps.match.outputs.eligible == 'true'
+        env:
+          HOST_KIND: ${{ runner.environment }}
+          WORKER: ${{ matrix.worker }}
+        run: python -u tests/solver/p0_same_system.py run
+      - name: Keep every assignment, including unmatched machines
+        if: always()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path validation/lab | Out-Null
+          Copy-Item -LiteralPath "$env:RUNNER_TEMP/availability.json" -Destination validation/lab
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: paired-p0-${{ matrix.worker }}
+          path: |
+            validation/lab/
+            !validation/lab/**/paired.bin
+            !validation/lab/**/OOC/**
+          if-no-files-found: error
+          retention-days: 14

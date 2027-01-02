@@ -1,0 +1,60 @@
+{
+  "f435722": {
+    "name": "17962450677-solver-linux.zip",
+    "sha256": "e382694eccbba2256fb9c265df5e7cfe17265f0b2beec800f30bcdd946443278",
+    "run": 52074327977,
+    "commit": "f4357227fb406e251fdd1fa44f313f062b96928c"
+  },
+  "22dfd46": {
+    "name": "18111513071-solver-linux.zip",
+    "sha256": "46e269e80b3b290fc6563987c704231cd77a73fb5a429c890079ab99dd61fc48",
+    "run": 52440874771,
+    "commit": "22dfd464978b5e5049ae0ac095dd4608f87ea6be"
+  },
+  "7d413db": {
+    "name": "18119607588-solver-linux.zip",
+    "sha256": "b4663f0c93c068a194551ac6b28620563e7034292eca4f6cea639a32e20afdc1"
+  },
+  "4d44395": {
+    "name": "18181931560-solver-linux.zip",
+    "sha256": "d1bc869e4a60f6bfd6e9a7e5bbf1512317985a6fb5178d98e2cfe7e3615b99f8",
+    "run": 52606245345,
+    "commit": "4d44395f5d8ec718a3ced575b0414f7ea527c3e6"
+  },
+  "10f88fb": {
+    "name": "18195294162-solver-linux.zip",
+    "sha256": "8a98e74301949c840163ee2a0f879bb6b09c5021ea6ea596681dc953528e6c99",
+    "run": 52640910826,
+    "commit": "10f88fb30e8eb0eca347c280d9906b367ebf695e"
+  },
+  "3d35373": {
+    "name": "18202748375-solver-linux.zip",
+    "sha256": "649a373099df725eeb916015e9bf1ede3063b8b3f7d4edab953ef328cee5302b",
+    "run": 52660034456,
+    "commit": "3d35373e65e02f3cd0cdcc6c964dc34a3e9c282e"
+  },
+  "35e2c71": {
+    "name": "18203661837-solver-linux.zip",
+    "sha256": "4194245792bc501ce124aece779e86523f4481fe689667ff1efe772cae6f5d25",
+    "run": 52660701075,
+    "commit": "35e2c717006c4831f917f7e3f433ccad4595cf61"
+  },
+  "c9619c7": {
+    "name": "18203814700-solver-linux.zip",
+    "sha256": "6d960a2e527e0bd26fa9e578631bf28af7c4d5d9b4652e1b02e28582b0273ff2",
+    "run": 52661975301,
+    "commit": "c9619c7ee8d178b4ef1087c89da389cc4b8a27fe"
+  },
+  "28d3b5b": {
+    "name": "18205125857-solver-linux.zip",
+    "sha256": "3de84134b39d5b3d6c834bbf7078e3656e141d1c764efb286a92b97c28af705c",
+    "run": 52662287025,
+    "commit": "28d3b5bc427b8070f2f08173b7b14b0fd245ee33"
+  },
+  "cbdfec9": {
+    "name": "18448416123-solver-linux.zip",
+    "sha256": "1ec639e23ea740228bd759856ed2de9cff51fc5e1bc061e4aef4a454dc6028cc",
+    "run": 53254152621,
+    "commit": "cbdfec987238a164d440564e528c29f752d29480"
+  }
+}

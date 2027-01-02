@@ -1,0 +1,20 @@
+{
+  "linux-pairs-2": {
+    "name": "18448781162-linux-pairs-2.zip",
+    "sha256": "5d9841c7708e31ea38c06e38e7323cf0796ebb680a2c738e3f4dde9fc3428118",
+    "run": 53254152743,
+    "commit": "cbdfec987238a164d440564e528c29f752d29480"
+  },
+  "linux-pairs-3": {
+    "name": "18448720964-linux-pairs-3.zip",
+    "sha256": "56efb7ab0c4fb1b48e82adc832fb0409d08ac4df8563c06391c2f13f248647f1",
+    "run": 53254152743,
+    "commit": "cbdfec987238a164d440564e528c29f752d29480"
+  },
+  "linux-pairs-1": {
+    "name": "18447728300-linux-pairs-1.zip",
+    "sha256": "789d0ed7c199b389df991180004969c28640976c25703668ab445caa9ae39f2d",
+    "run": 53254152743,
+    "commit": "cbdfec987238a164d440564e528c29f752d29480"
+  }
+}
